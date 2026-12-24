@@ -8,11 +8,27 @@ On an ultrawide monitor, you can also [present one pane in Teams](#present-one-p
 
 *Illustrated demo using the DockWM layout engine and sample data.*
 
-[Try it](#try-it) · [Mouse controls](#mouse-controls) · [Presentation mode](#present-one-pane-in-teams) · [Run at sign-in](#run-at-sign-in) · [Development](#development) · [MIT license](LICENSE)
+[Install](#install-on-windows-x64) · [Try it](#try-it) · [Mouse controls](#mouse-controls) · [Presentation mode](#present-one-pane-in-teams) · [Run at sign-in](#run-at-sign-in) · [Development](#development) · [MIT license](LICENSE)
+
+## Install on Windows x64
+
+[**Download DockWM 0.1.0 for Windows x64**](https://github.com/benjamindufourdargos/dockwm/releases/download/v0.1.0/DockWM-Setup-x64.msi) · [SHA-256](https://github.com/benjamindufourdargos/dockwm/releases/download/v0.1.0/DockWM-Setup-x64.msi.sha256)
+
+Double-click the downloaded MSI. The installer includes .NET, installs for your user account, starts DockWM immediately and adds it to your sign-in apps. Find DockWM in the notification area.
+
+You can also open PowerShell in the folder containing the MSI and run this command.
+
+```powershell
+msiexec.exe /i ".\DockWM-Setup-x64.msi" /passive /norestart
+```
+
+Append `AUTOSTART=0` to skip automatic startup or `LAUNCH=0` to skip opening DockWM immediately. Quit any running copy before updating. To uninstall, choose **Quit DockWM** in the tray menu, then remove **DockWM** in Windows Settings → Apps.
+
+The MSI is unsigned. Windows may display an unknown publisher warning. DockWM is not in the public WinGet catalog yet. See [packaging instructions](packaging/README.md) to build the MSI.
 
 ## Try it
 
-You need Windows 11 or Windows 10 version 2004 or later and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+To run the demo from source, you need Windows 11 or Windows 10 version 2004 or later and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 Clone or download this repository, open PowerShell in its root directory, and start the four-window demo.
 
@@ -76,7 +92,7 @@ DockWM uses Windows Graphics Capture to mirror the active window locally. It doe
 
 ## Run at sign-in
 
-This is optional. Exit DockWM, then run the [installation script](Install-Startup.ps1) from the repository root.
+The MSI already enables this by default. If you run from source instead, exit DockWM, then run the [installation script](Install-Startup.ps1) from the repository root.
 
 ```powershell
 .\Install-Startup.ps1
