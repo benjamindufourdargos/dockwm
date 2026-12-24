@@ -12,7 +12,7 @@ On an ultrawide monitor, you can also [present one pane in Teams](#present-one-p
 
 ## Try it
 
-You need Windows 11 or Windows 10 version 2004 or later and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). The current app menus are in French. The instructions below include the exact menu labels.
+You need Windows 11 or Windows 10 version 2004 or later and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 Clone or download this repository, open PowerShell in its root directory, and start the four-window demo.
 
@@ -39,7 +39,7 @@ Press **Ctrl + C** in the demo console, then run DockWM without the demo flag.
 dotnet run --project src/DockWM.App
 ```
 
-You can dock apps that are already open. To quit, press **Ctrl + C** or right-click the DockWM tray icon and choose **Quitter DockWM**. Your apps stay open. DockWM does not save layouts between sessions.
+You can dock apps that are already open. To quit, press **Ctrl + C** or right-click the DockWM tray icon and choose **Quit DockWM**. Your apps stay open. DockWM does not save layouts between sessions.
 
 ## Mouse controls
 
@@ -61,16 +61,16 @@ DockWM uses one layout on one monitor. Your first drop picks the monitor. Floati
 ![An editor stays on the left of the desktop. The audience sees only the dashboard from the tabbed pane on the right.](docs/presentation.svg)
 
 1. Dock the apps you want to show as tabs in one pane.
-2. Right-click the DockWM icon in the Windows notification area. Choose **Présenter un panneau** and select the pane by its app names.
-3. Check the preview. In Teams, select **Share → Window → DockWM – Présentation**.
+2. Right-click the DockWM icon in the Windows notification area. Choose **Present a pane** and select the pane by its app names.
+3. Check the preview. In Teams, select **Share → Window → DockWM – Presentation**.
 4. Click **Minimize** on the presentation window. DockWM sends it behind your apps while keeping the video area at the source resolution.
 
-Switch tabs to change what the audience sees. To show a different pane, choose **Présenter un panneau** again. Teams keeps sharing the same window.
+Switch tabs to change what the audience sees. To show a different pane, choose **Present a pane** again. Teams keeps sharing the same window.
 
 > [!IMPORTANT]
-> Every tab you activate in the selected pane becomes visible to the audience. Before opening sensitive content, choose **Mettre en pause** from the tray menu or press **Space** while the presentation window has focus.
+> Every tab you activate in the selected pane becomes visible to the audience. Before opening sensitive content, choose **Pause presentation** from the tray menu or press **Space** while the presentation window has focus.
 
-Choose **Afficher la présentation** to bring the preview back. Stop sharing in Teams before closing the presentation window.
+Choose **Show presentation** to bring the preview back. Stop sharing in Teams before closing the presentation window.
 
 DockWM uses Windows Graphics Capture to mirror the active window locally. It does not record or transmit the frames. Other floating windows, separate dialogs and audio are outside the DockWM capture. Protected content may appear black.
 
@@ -82,7 +82,7 @@ This is optional. Exit DockWM, then run the [installation script](Install-Startu
 .\Install-Startup.ps1
 ```
 
-The script publishes a console-free copy to `%LOCALAPPDATA%\Programs\DockWM` and adds `DockWM.lnk` to your personal Startup folder. To update that copy, quit DockWM and rerun the script.
+The script starts DockWM immediately and registers it for future sign-ins. Look for its icon in the Windows notification area. It publishes a console-free copy to `%LOCALAPPDATA%\Programs\DockWM` and adds `DockWM.lnk` to your personal Startup folder. To update that copy, quit DockWM and rerun the script.
 
 To disable automatic startup, press **Win + R**, enter `shell:startup`, and remove `DockWM.lnk`. To uninstall the published copy, quit DockWM and delete the installation directory above.
 

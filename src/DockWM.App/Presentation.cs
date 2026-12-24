@@ -16,12 +16,12 @@ internal sealed partial class Program
     Presentation? presenter;
     void ConfigurePresentation(Forms.ContextMenuStrip menu)
     {
-        var choose=new Forms.ToolStripMenuItem("Présenter un panneau");
+        var choose=new Forms.ToolStripMenuItem("Present a pane");
         var depth=new Forms.ToolStripMenuItem();
         menu.Items.Add(depth);
         depth.Click+=(_,_)=>presenter?.ToggleDepth();
-        var pause=new Forms.ToolStripMenuItem("Mettre en pause");
-        var stop=new Forms.ToolStripMenuItem("Fermer la présentation");
+        var pause=new Forms.ToolStripMenuItem("Pause presentation");
+        var stop=new Forms.ToolStripMenuItem("Close presentation");
         menu.Items.Add(choose);
         menu.Items.Add(pause);
         menu.Items.Add(stop);
@@ -39,10 +39,10 @@ internal sealed partial class Program
                 entry.Click+=(_,_)=>Present(id);
                 choose.DropDownItems.Add(entry);
             }
-            if(number==0)choose.DropDownItems.Add("Ancre d’abord une fenêtre avec Maj").Enabled=false;
+            if(number==0)choose.DropDownItems.Add("Hold Shift and drag a window to dock it first").Enabled=false;
             depth.Visible=pause.Visible=stop.Visible=presenter!=null;
-            depth.Text=presenter?.Behind==true ? "Afficher la présentation" : "Envoyer la présentation derrière";
-            pause.Text=presenter?.Paused==true ? "Reprendre la présentation" : "Mettre en pause";
+            depth.Text=presenter?.Behind==true ? "Show presentation" : "Send presentation to back";
+            pause.Text=presenter?.Paused==true ? "Resume presentation" : "Pause presentation";
         };
         pause.Click+=(_,_)=>presenter?.TogglePause();
         stop.Click+=(_,_)=>presenter?.Close();
@@ -75,7 +75,7 @@ internal sealed partial class Program
         }
         if(!await WaitFor(a,2))return 81;
         await Task.Delay(250);
-        Console.WriteLine($"Avant capture {ClientSize(handle)}");
+        Console.WriteLine($"Before capture {ClientSize(handle)}");
         using var receiver=new WindowFeed(handle);
         async Task<bool> Receive(int channel)
         {
@@ -89,22 +89,22 @@ internal sealed partial class Program
                 captured.CopyToBuffer(data.AsBuffer());
                 int center=((height/2)*w+w/2)*4;
                 if(data[center+channel]>200)return true;
-                if(i%5==0)Console.WriteLine($"Récepteur {w}x{height} BGR {data[center]} {data[center+1]} {data[center+2]}");
+                if(i%5==0)Console.WriteLine($"Receiver {w}x{height} BGR {data[center]} {data[center+1]} {data[center+2]}");
             }
             return false;
         }
         if(!await Receive(2))return 86;
-        Console.WriteLine("Source rouge OK");
+        Console.WriteLine("Red source OK");
         var before=ClientSize(handle);
         MinimizeForTest(handle,0x112,0xf020,0);
         await Task.Delay(250);
         if(!output.Behind || IsIconic(handle) || ClientSize(handle)!=before)return 88;
-        Console.WriteLine($"Réduction interceptée, sortie {before.Width} x {before.Height}");
+        Console.WriteLine($"Minimize intercepted, output {before.Width} x {before.Height}");
         layout=layout.Select(b);
         if(!await WaitFor(b,0) || output.Handle!=handle)return 82;
         if(!await Receive(0))return 87;
         if(!output.Behind || IsIconic(handle) || !output.IsNativeSize())return 89;
-        Console.WriteLine($"Capture en arrière-plan OK {ClientSize(handle)}");
+        Console.WriteLine($"Background capture OK {ClientSize(handle)}");
         var cover=new Window{WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
             ShowActivated=false,ShowInTaskbar=false,Background=Brushes.Black,Width=10,Height=10};
         cover.Show();
@@ -114,17 +114,17 @@ internal sealed partial class Program
         two.Background=Brushes.Lime;
         if(!await WaitFor(b,1) || !await Receive(1))return 92;
         cover.Close();
-        Console.WriteLine("Nouvelle image en occultation totale OK");
+        Console.WriteLine("New frame while fully covered OK");
         var smaller=Frame(b);
         smaller.Width/=2;
         smaller.Height/=2;
         Place(b,smaller);
         two.Background=Brushes.Red;
         if(!await WaitFor(b,2))return 93;
-        Console.WriteLine($"Taille reçue {ClientSize(handle)}");
+        Console.WriteLine($"Received size {ClientSize(handle)}");
         if(!await Receive(2))return 94;
         if(!output.IsNativeSize())return 95;
-        Console.WriteLine($"Changement de taille en arrière-plan OK {ClientSize(handle)}");
+        Console.WriteLine($"Background resize OK {ClientSize(handle)}");
         output.ToggleDepth();
         if(output.Behind || output.Handle!=handle)return 91;
         output.TogglePause();
@@ -135,7 +135,7 @@ internal sealed partial class Program
         await Task.Delay(400);
         if(output.Displayed!=0)return 85;
         output.Close();
-        Console.WriteLine("Pause et retrait du panneau OK");
+        Console.WriteLine("Pause and pane removal OK");
         return 0;
     }
 
@@ -178,7 +178,7 @@ internal sealed class Presentation : Window
     public Presentation(Func<Guid,nint> resolve)
     {
         this.resolve=resolve;
-        Title="DockWM – Présentation";
+        Title="DockWM – Presentation";
         ResizeMode=ResizeMode.CanMinimize;
         UseLayoutRounding=true;
         SourceInitialized+=(_,_)=>HwndSource.FromHwnd(Handle)!.AddHook(WindowMessage);
@@ -257,7 +257,7 @@ internal sealed class Presentation : Window
     {
         PanelId=id;
         Paused=false;
-        Clear("Connexion au panneau…");
+        Clear("Connecting to pane…");
         timer.Start();
     }
 
@@ -266,7 +266,7 @@ internal sealed class Presentation : Window
         if(Paused){Follow(PanelId);return;}
         Paused=true;
         timer.Stop();
-        Clear("Présentation en pause");
+        Clear("Presentation paused");
     }
 
     void Clear(string text)
@@ -291,13 +291,13 @@ internal sealed class Presentation : Window
             var h=resolve(PanelId);
             if(h==0 || !IsWindow(h) || h==Handle || IsIconic(h))
             {
-                Clear(h==0 ? "Panneau fermé" : "Fenêtre indisponible");
+                Clear(h==0 ? "Pane closed" : "Window unavailable");
                 if(h==0)timer.Stop();
                 return;
             }
             if(feed?.Source!=h)
             {
-                Clear("Connexion au panneau…");
+                Clear("Connecting to pane…");
                 feed=new WindowFeed(h);
             }
             current=feed;
@@ -321,7 +321,7 @@ internal sealed class Presentation : Window
             if(closed || Paused || (current!=null && current!=feed))return;
             Console.Error.WriteLine(ex);
             timer.Stop();
-            Clear("Capture indisponible");
+            Clear("Capture unavailable");
         }
         finally {reading=false;}
     }

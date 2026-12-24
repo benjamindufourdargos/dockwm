@@ -64,7 +64,7 @@ internal static class Native
     internal static string Title(nint h)
     {
         var title=new System.Text.StringBuilder(512);
-        return GetWindowText(h,title,title.Capacity)>0 ? title.ToString() : "Fenêtre";
+        return GetWindowText(h,title,title.Capacity)>0 ? title.ToString() : "Window";
     }
     internal static string AppName(nint h)
     {
@@ -78,8 +78,8 @@ internal static class Native
                 "olk" or "outlook" => "Outlook",
                 "ms-teams" or "teams" => "Teams",
                 "msedge" => "Edge", "chrome" => "Chrome", "firefox" => "Firefox",
-                "explorer" => "Explorateur", "winword" => "Word", "excel" => "Excel",
-                "powerpnt" => "PowerPoint", "onenote" => "OneNote", "notepad" => "Bloc-notes",
+                "explorer" => "File Explorer", "winword" => "Word", "excel" => "Excel",
+                "powerpnt" => "PowerPoint", "onenote" => "OneNote", "notepad" => "Notepad",
                 "code" => "VS Code", "devenv" => "Visual Studio", "windowsterminal" => "Terminal",
                 "dockwm.app" => Title(h).Split('•')[0].Trim(),
                 _ => name.Length>0 ? char.ToUpperInvariant(name[0])+name[1..] : "Application"

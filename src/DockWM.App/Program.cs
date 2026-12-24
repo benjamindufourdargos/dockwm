@@ -29,7 +29,7 @@ internal sealed partial class Program
     {
         SetProcessDpiAwarenessContext(-4);
         using var mutex=new Mutex(true,(args.Contains("--smoke") || args.Contains("--test-share")) ? @"Local\DockWM.Smoke" : @"Local\DockWM.Preview",out bool first);
-        if(!first){Console.WriteLine("DockWM est déjà actif.");return 1;}
+        if(!first){Console.WriteLine("DockWM is already running.");return 1;}
         return new Program().Run(args.Contains("--demo"),args.Contains("--smoke"),args.Contains("--test-share"));
     }
 
@@ -41,7 +41,7 @@ internal sealed partial class Program
         timer.Tick+=(_,_)=>Update();
         EventProc callback=OnEvent;
         var hook=SetWinEventHook(10,11,0,callback,0,0,0);
-        if(hook==0){Console.Error.WriteLine("Échec du hook Win32.");return 2;}
+        if(hook==0){Console.Error.WriteLine("Failed to register the Win32 event hook.");return 2;}
         EventProc destroyed=OnDestroyed;
         var destroyHook=SetWinEventHook(0x8001,0x8001,0,destroyed,0,0,0);
         EventProc focus=OnFocus;
@@ -55,10 +55,10 @@ internal sealed partial class Program
                 var area=SystemParameters.WorkArea;
                 double x=area.Left+area.Width*.025, y=area.Top+area.Height*.06;
                 double w=area.Width*.27, h=area.Height*.26;
-                var a=Sample("A   •   Colonne","1. Maj + glisser vers la gauche de l’écran.",x,y,w,h);
-                var b=Sample("B   •   Espace de travail","2. Dépose-moi dans la moitié libre.",area.Left+area.Width*.33,y,area.Width*.64,area.Height*.86);
-                var c=Sample("C   •   Panneau","3. Dépose-moi en bas du panneau droit.",x,y+area.Height*.30,w,h);
-                var d=Sample("D   •   Onglet","4. Dépose-moi au centre de C avec Maj.",x,y+area.Height*.60,w,h);
+                var a=Sample("A   •   Column","1. Shift-drag this window to the left edge of the screen.",x,y,w,h);
+                var b=Sample("B   •   Workspace","2. Shift-drag this window into the empty half.",area.Left+area.Width*.33,y,area.Width*.64,area.Height*.86);
+                var c=Sample("C   •   Pane","3. Shift-drag this window to the bottom of the right pane.",x,y+area.Height*.30,w,h);
+                var d=Sample("D   •   Tab","4. Shift-drag this window to the center of C.",x,y+area.Height*.60,w,h);
                 if(testShare)app.Dispatcher.InvokeAsync(async ()=>{
                     try {app.Shutdown(await TestPresentation(a,b));}
                     catch(Exception ex){Console.Error.WriteLine(ex);app.Shutdown(90);}
@@ -67,14 +67,14 @@ internal sealed partial class Program
                     app.Shutdown(Smoke(a,b,c,d));
                 },DispatcherPriority.ApplicationIdle);
             }
-            Console.WriteLine(demoMode ? "Démo A, B, C et D. Ctrl+C pour quitter." : "Ancrage actif sur les fenêtres redimensionnables. Ctrl+C pour quitter.");
-            Console.WriteLine("Maj + glisser par la barre de titre. Bord pour diviser, centre pour empiler.");
+            Console.WriteLine(demoMode ? "Demo windows A, B, C and D. Press Ctrl+C to quit." : "DockWM is running. Press Ctrl+C to quit.");
+            Console.WriteLine("Hold Shift and drag a title bar. Drop on an edge to split or in the center to add a tab.");
             using var menu = new System.Windows.Forms.ContextMenuStrip();
             ConfigurePresentation(menu);
-            menu.Items.Add("Quitter DockWM", null, (_,_) => app.Shutdown());
+            menu.Items.Add("Quit DockWM", null, (_,_) => app.Shutdown());
             using var tray = new System.Windows.Forms.NotifyIcon
             {
-                Text = "DockWM — Maj + glisser",
+                Text = "DockWM — Shift + drag",
                 Icon = System.Drawing.SystemIcons.Application,
                 ContextMenuStrip = menu,
                 Visible = !demoMode && !smoke

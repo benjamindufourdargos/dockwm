@@ -164,7 +164,7 @@ internal sealed partial class Program
         {
             Place(a,before);
             if(layout!=null)Apply(layout);
-            Console.WriteLine("Ancrage annulé : dimensions ou placement refusés.");
+            Console.WriteLine("Docking canceled. The window rejected the requested size or position.");
             return false;
         }
         layout=next;
@@ -235,7 +235,7 @@ internal sealed partial class Program
         var small=new Rectangle(area.Left+120,area.Top+110,150,80);
         var tiny=FitAndPlace(new Pane(small,[a],a),null);
         if(tiny==null || !WindowFit.Close(Frame(a),small))return 36;
-        Console.WriteLine("Petit panneau 150 × 80 OK");
+        Console.WriteLine("Small pane 150 × 80 OK");
         Place(a,origin);
         var sample=(System.Windows.Window)System.Windows.Interop.HwndSource.FromHwnd(a)!.RootVisual;
         var scale=System.Windows.Media.VisualTreeHelper.GetDpi(sample).DpiScaleX;
@@ -244,7 +244,7 @@ internal sealed partial class Program
         var half=DockPreview.Compute(area,leftPoint,true)!.Value.Bounds;
         if(!Dock(a,leftPoint,half))return 34;
         if(Frame(a).Width<=half.Width || Frame(a)!=layout!.Find(a)!.Content)return 35;
-        Console.WriteLine($"Minimum WPF : {half.Width} demandés, {Frame(a).Width} accordés");
+        Console.WriteLine($"WPF minimum size: {half.Width} requested, {Frame(a).Width} accepted");
         sample.MinWidth=0;
         Detach(a);
         Place(a,origin);
@@ -306,13 +306,13 @@ internal sealed partial class Program
         if(Group(c)!.Find(c)!.Tabs[0]!=c)return 31;
         strip.EndGesture(new System.Windows.Point(1,-10));
         if(Group(c)!.Find(c)!.Tabs[0]!=d)return 29;
-        Console.WriteLine("Réorganisation et annulation OK");
+        Console.WriteLine("Tab reordering and cancellation OK");
         var resized=Frame(a);
         resized.Width+=20;
         Place(a,resized);
         Sync(a,true);
         if(Frame(b).Left!=resized.Right || Frame(d).Left!=resized.Right || Frame(d)!=Frame(c))return 17;
-        Console.WriteLine("4 fenêtres, sélection et redimensionnement OK");
+        Console.WriteLine("Four windows, selection and resizing OK");
         Detach(d);
         if(bars.Count!=0 || Frame(c).Top!=Frame(b).Bottom)return 18;
         Detach(c);
@@ -329,7 +329,7 @@ internal sealed partial class Program
             var expected=Group(key)!.Find(key)!;
             if(actual!=new Rectangle(expected.Area.Location,new Size(expected.Area.Width,expected.Header)))return 22;
         }
-        Console.WriteLine("Deux piles indépendantes et position des barres OK");
+        Console.WriteLine("Two independent tab groups and tab strip positions OK");
         CloseSample(d);
         if(bars.Count!=1 || Frame(b)!=right)return 23;
         CloseSample(c);
@@ -339,7 +339,7 @@ internal sealed partial class Program
         if(Frame(b)!=area || layout?.Find(b)==null)return 12;
         CloseSample(b);
         if(layout!=null)return 33;
-        Console.WriteLine("Fermeture OK");
+        Console.WriteLine("Window closure OK");
         return 0;
     }
 }
