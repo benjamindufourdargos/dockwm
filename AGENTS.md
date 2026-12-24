@@ -29,4 +29,6 @@ Le dépôt est C:\src\dargos\dockwm. Le projet repart en C# sur .NET 10 pour que
 
 - Réorganisation dans la même barre par glisser sans Maj. Conserver la sélection et la disposition. Lâcher ailleurs annule. Tester avec dotnet test et --smoke.
 L’onglet suit la souris en temps réel, sans repère de dépôt. La molette ne change pas la sélection.
-La version de démarrage est une copie publiée par Install-Startup.ps1. Les changements du dépôt ne sont pas automatiquement déployés. Préserver les groupes en cours et signaler les redémarrages nécessaires.
+- Démarrage Windows désinstallé sur demande. Lancer avec dotnet run --project src/DockWM.App dans une console visible, arrêt Ctrl+C. Ne réinstaller que sur demande.
+La présentation suit un panneau par identifiant stable. Capter uniquement son onglet actif, jamais le bureau en secours. Vérifier avec --test-share sur les fenêtres dédiées. Le test local de double capture a réussi. Le partage dans une réunion Teams reste à tester.
+Présentation : intercepter Réduire pour placer la sortie en arrière-plan à la résolution de la source. Ne pas minimiser la sortie. Vérifier la double capture en occultation totale et le redimensionnement avec --test-share.

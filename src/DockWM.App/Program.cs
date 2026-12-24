@@ -28,12 +28,12 @@ internal sealed partial class Program
     static int Main(string[] args)
     {
         SetProcessDpiAwarenessContext(-4);
-        using var mutex=new Mutex(true,args.Contains("--smoke") ? @"Local\DockWM.Smoke" : @"Local\DockWM.Preview",out bool first);
+        using var mutex=new Mutex(true,(args.Contains("--smoke") || args.Contains("--test-share")) ? @"Local\DockWM.Smoke" : @"Local\DockWM.Preview",out bool first);
         if(!first){Console.WriteLine("DockWM est déjà actif.");return 1;}
-        return new Program().Run(args.Contains("--demo"),args.Contains("--smoke"));
+        return new Program().Run(args.Contains("--demo"),args.Contains("--smoke"),args.Contains("--test-share"));
     }
 
-    int Run(bool demoMode,bool smoke)
+    int Run(bool demoMode,bool smoke,bool testShare)
     {
         surface=new WindowInteropHelper(overlay).EnsureHandle();
         // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT
@@ -49,7 +49,7 @@ internal sealed partial class Program
         Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;app.Dispatcher.InvokeAsync(()=>app.Shutdown());};
         try
         {
-            if(demoMode || smoke)
+            if(demoMode || smoke || testShare)
             {
                 demo=[];
                 var area=SystemParameters.WorkArea;
@@ -59,13 +59,18 @@ internal sealed partial class Program
                 var b=Sample("B   •   Espace de travail","2. Dépose-moi dans la moitié libre.",area.Left+area.Width*.33,y,area.Width*.64,area.Height*.86);
                 var c=Sample("C   •   Panneau","3. Dépose-moi en bas du panneau droit.",x,y+area.Height*.30,w,h);
                 var d=Sample("D   •   Onglet","4. Dépose-moi au centre de C avec Maj.",x,y+area.Height*.60,w,h);
-                if(smoke) app.Dispatcher.InvokeAsync(()=>{
+                if(testShare)app.Dispatcher.InvokeAsync(async ()=>{
+                    try {app.Shutdown(await TestPresentation(a,b));}
+                    catch(Exception ex){Console.Error.WriteLine(ex);app.Shutdown(90);}
+                },DispatcherPriority.ApplicationIdle);
+                else if(smoke) app.Dispatcher.InvokeAsync(()=>{
                     app.Shutdown(Smoke(a,b,c,d));
                 },DispatcherPriority.ApplicationIdle);
             }
             Console.WriteLine(demoMode ? "Démo A, B, C et D. Ctrl+C pour quitter." : "Ancrage actif sur les fenêtres redimensionnables. Ctrl+C pour quitter.");
             Console.WriteLine("Maj + glisser par la barre de titre. Bord pour diviser, centre pour empiler.");
             using var menu = new System.Windows.Forms.ContextMenuStrip();
+            ConfigurePresentation(menu);
             menu.Items.Add("Quitter DockWM", null, (_,_) => app.Shutdown());
             using var tray = new System.Windows.Forms.NotifyIcon
             {
@@ -93,7 +98,7 @@ internal sealed partial class Program
     void OnEvent(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
     {
         if(type==11){if(h==moving && h!=0)Finish();return;}
-        if(h==0 || h==surface || (demo!=null && !demo.Contains(h)) ||
+        if(h==0 || h==surface || h==presenter?.Handle || (demo!=null && !demo.Contains(h)) ||
            (Style(h,-20)&0x80)!=0 || (Style(h,-16)&0x40000)==0) return;
         Stop();
         initial=Bounds(h); resizing=false; pending=Rectangle.Empty;

@@ -11,6 +11,20 @@ public class TreeTests
         .Insert(2,1,DockZone.Left).Insert(3,1,DockZone.Bottom).Insert(4,3,DockZone.Tabs);
 
     [Fact]
+    public void PresentationFollowsOnlyTheSelectedPane()
+    {
+        var t=Layout();
+        var id=t.Find(4)!.Id;
+        t=t.Select(3).MoveTab(3,1).Insert(5,3,DockZone.Tabs).Insert(6,5,DockZone.Top);
+        Assert.Equal(id,t.Find(5)!.Id);
+        Assert.NotEqual(id,t.Find(6)!.Id);
+        t=t.Remove(5)!.Remove(4)!;
+        Assert.Equal(id,t.Find(3)!.Id);
+        t=t.Remove(3)!;
+        Assert.DoesNotContain(t.Leaves,p=>p.Id==id);
+    }
+
+    [Fact]
     public void ResizeNestedStack()
     {
         var tree=Layout();

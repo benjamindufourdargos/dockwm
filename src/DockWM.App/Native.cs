@@ -26,6 +26,8 @@ internal static class Native
 
     [DllImport("dwmapi.dll",EntryPoint="DwmFlush")] internal static extern int FlushFrame();
     internal static bool Down(int key) => GetAsyncKeyState(key)<0;
+    [DllImport(User)] static extern bool GetClientRect(nint h,out Rect r);
+    internal static Size ClientSize(nint h)=>GetClientRect(h,out var r) ? r.Bounds.Size : Size.Empty;
     internal static Rectangle Bounds(nint h) => GetWindowRect(h,out var r) ? r.Bounds : Rectangle.Empty;
 
     [StructLayout(LayoutKind.Sequential)]

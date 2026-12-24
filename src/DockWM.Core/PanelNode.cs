@@ -17,7 +17,7 @@ public abstract record PanelNode(Rectangle Area)
         if (h == 0 || Find(h) != null || Find(target) == null)
             throw new ArgumentException("Invalid window or target");
         return Edit(target, p => {
-            if (side == DockZone.Tabs) return new Pane(p.Area, [..p.Tabs,h], h);
+            if (side == DockZone.Tabs) return p with { Tabs=[..p.Tabs,h], Active=h };
             bool across = side is DockZone.Left or DockZone.Right;
             var fresh = new Pane(p.Area,[h],h);
             var first = side is DockZone.Left or DockZone.Top;
@@ -41,7 +41,7 @@ public abstract record PanelNode(Rectangle Area)
     public PanelNode Select(nint h) => Edit(h,p => p with { Active=h })!;
     public PanelNode? Remove(nint h) => Edit(h,p => {
         var rest = p.Tabs.Where(t => t != h).ToArray();
-        return rest.Length == 0 ? null : new Pane(p.Area,rest,h==p.Active ? rest[^1] : p.Active);
+        return rest.Length == 0 ? null : p with { Tabs=rest, Active=h==p.Active ? rest[^1] : p.Active };
     });
 
     public PanelNode Resize(nint h, Rectangle content)
@@ -56,6 +56,7 @@ public abstract record PanelNode(Rectangle Area)
 
 public sealed record Pane : PanelNode
 {
+    public Guid Id { get; } = Guid.NewGuid();
     public nint[] Tabs { get; init; }
     public nint Active { get; init; }
     public int Header => Tabs.Length > 1 ? 34 : 0;
