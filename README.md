@@ -1,64 +1,120 @@
 # DockWM
 
-Gestionnaire de fenêtres Windows à ancrage manuel par Maj + glisser. Ouvrir ce dossier comme projet Codex pour reprendre le développement avec AGENTS.md.
+**Hold Shift to dock a window. Drag normally to move it.** DockWM gives Windows apps the split panes and tabs you know from an IDE. Opening another app leaves your layout alone.
 
-## Développement
+On an ultrawide monitor, you can also [present one pane in Teams](#present-one-pane-in-teams). Switch between a dashboard and a spreadsheet without asking everyone to read your entire desktop or restarting the share.
 
-Depuis C:\src\dargos\dockwm avec le SDK .NET 10, exécuter dans PowerShell :
+![DockWM demo. A dashboard fills the empty right pane, a spreadsheet joins it as a tab, and both panes resize together.](docs/dockwm.gif)
 
-    dotnet build
-    dotnet test
+*Illustrated demo using the DockWM layout engine and sample data.*
 
-La solution DockWM.slnx contient DockWM.Core, DockWM.App et DockWM.Core.Tests. La première compilation restaure les dépendances xUnit depuis NuGet.
+[Try it](#try-it) · [Mouse controls](#mouse-controls) · [Presentation mode](#present-one-pane-in-teams) · [Run at sign-in](#run-at-sign-in) · [Development](#development) · [MIT license](LICENSE)
 
-## Essai interactif
+## Try it
 
-    dotnet run --project src/DockWM.App -- --demo
+You need Windows 11 or Windows 10 version 2004 or later and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). The current app menus are in French. The instructions below include the exact menu labels.
 
-Avec Maj, déposer A vers le bord gauche de l’écran. Déposer ensuite B dans la moitié libre, C dans le bas du panneau droit puis D au centre de C. Si une fenêtre de démo masque une autre, utiliser Alt+Tab. Fermer les quatre fenêtres pour quitter la démo.
+Clone or download this repository, open PowerShell in its root directory, and start the four-window demo.
 
-Pour activer le gestionnaire sur les applications réelles, ouvrir PowerShell dans le dépôt et utiliser :
+```powershell
+dotnet run --project src/DockWM.App -- --demo
+```
 
-    dotnet run --project src/DockWM.App
+The demo manages only its four sample windows. **Hold Shift and drag by the title bar.** The blue rectangle shows where the window will land. Release the mouse button first, then Shift.
 
-## Présenter un panneau
+| Drag | Drop | Result |
+| --- | --- | --- |
+| A | Near the left edge of the screen | A takes the left half. |
+| B | Anywhere in the empty half | B fills the right half. |
+| C | Near the bottom of B | The right pane splits into two rows. |
+| D | In the center of C | C and D become tabs in the same pane. |
 
-Fonctionnement local sur Windows 10 version 2004 ou ultérieure. Lancer DockWM depuis PowerShell. Ctrl+C quitte le gestionnaire. Aucun partage ne commence automatiquement.
+Drag the right edge of A. Both panes on the right follow the divider. If a sample window gets covered, use **Alt + Tab** to bring it back.
 
-1. Ancrer les applications à présenter dans un même panneau.
-2. Clic droit sur l’icône DockWM près de l’horloge, puis **Présenter un panneau** et choisir la ligne des applications.
-3. Vérifier la fenêtre **DockWM – Présentation**. Dans Teams, choisir **Partager**, **Fenêtre**, puis cette fenêtre. Le bouton Réduire la place derrière les autres fenêtres sans la minimiser. La zone vidéo suit la taille native de la source. Pour la revoir, sélectionner Afficher la présentation via le menu DockWM.
-4. Changer d’onglet dans le panneau. Chaque onglet activé devient visible dans la présentation. Le menu permet de changer de panneau sans changer la fenêtre de sortie.
-5. Pour masquer le contenu, choisir **Mettre en pause** dans le menu ou presser Espace dans la fenêtre de présentation. Arrêter le partage dans Teams avant de fermer la présentation.
+### Use your own windows
 
-La capture Windows vise uniquement la fenêtre active du panneau, sans capture du bureau en secours. Aucun enregistrement ni envoi par DockWM. La fenêtre reflète toute la fenêtre source, y compris les informations visibles dans celle-ci. Une fenêtre protégée peut rester noire. Les fenêtres de dialogue séparées et le son ne sont pas inclus par DockWM. Le rendu conserve les proportions de la source. Pour la lisibilité, préférer un panneau proche de 16:9.
+Press **Ctrl + C** in the demo console, then run DockWM without the demo flag.
 
-Le test local suivant vérifie les changements de couleur de deux fenêtres dédiées, la capture Windows de la sortie, la pause et la disparition du panneau. Le test vérifie également la mise à jour sous recouvrement total et le changement de dimensions. Deux exécutions consécutives ont réussi après une réception intermittente lors du changement de taille. Le test ne fait pas intervenir Teams.
+```powershell
+dotnet run --project src/DockWM.App
+```
 
-    dotnet run --project src/DockWM.App -- --test-share
+You can dock apps that are already open. To quit, press **Ctrl + C** or right-click the DockWM tray icon and choose **Quitter DockWM**. Your apps stay open. DockWM does not save layouts between sessions.
 
-## Dock global
+## Mouse controls
 
-Une seule disposition couvre la zone de travail hors barre des tâches. Le premier dépôt avec Maj fixe le moniteur. Au centre, la fenêtre remplit la zone. Sur un bord, elle occupe une moitié et laisse un panneau vide. Un dépôt dans ce panneau le remplit entièrement. Ensuite, viser un bord de panneau pour le diviser ou son centre pour ajouter un onglet. Le calcul ignore les fenêtres flottantes, même au premier plan.
+| Action | Gesture |
+| --- | --- |
+| Fill the work area | Shift-drag the first window to the center of the screen. |
+| Start with half the screen | Shift-drag the first window toward any edge. The other half stays available. |
+| Split an occupied pane | Shift-drag a window toward one of the pane’s four edges. |
+| Add a tab | Shift-drag a window to the center of an occupied pane. |
+| Cancel a drop | Release Shift before releasing the mouse button. |
+| Resize neighboring panes | Drag a shared edge without Shift. |
+| Reorder tabs | Drag a tab along its strip. Press Esc or release outside the strip to cancel. |
+| Detach a window | Drag its native title bar without Shift. |
 
-Les séparations internes sont réglables et les bords extérieurs restent fixes. Déplacer une fenêtre par sa barre de titre sans Maj la détache. La fermeture ou le retrait du dernier membre réinitialise le choix du moniteur. Aucune disposition enregistrée.
+DockWM uses one layout on one monitor. Your first drop picks the monitor. Floating windows can overlap the layout without becoming drop targets. To switch monitors, detach or close all docked windows, then start a new layout on the other screen.
 
-Pour réorganiser les onglets, les glisser dans leur barre sans Maj. L’ordre évolue en direct. Échap ou un lâcher hors de la barre annule. La molette ne sélectionne aucun onglet. Les noms courts sont affichés, les titres complets accessibles au survol.
+## Present one pane in Teams
 
-## Avancement
+![An editor stays on the left of the desktop. The audience sees only the dashboard from the tabbed pane on the right.](docs/presentation.svg)
 
-29 tests xUnit passent en Debug. Le test graphique sur quatre fenêtres WPF dédiées a vérifié la première moitié libre dans les quatre directions, le remplissage de la zone restante, les divisions, les onglets, le redimensionnement et la fermeture.
+1. Dock the apps you want to show as tabs in one pane.
+2. Right-click the DockWM icon in the Windows notification area. Choose **Présenter un panneau** and select the pane by its app names.
+3. Check the preview. In Teams, select **Share → Window → DockWM – Présentation**.
+4. Click **Minimize** on the presentation window. DockWM sends it behind your apps while keeping the video area at the source resolution.
 
-    dotnet run --project src/DockWM.App -- --smoke
+Switch tabs to change what the audience sees. To show a different pane, choose **Présenter un panneau** again. Teams keeps sharing the same window.
 
-Ce test appelle directement les traitements de dépôt et de sélection. Restent à valider à la souris les applications réelles, les changements de DPI, la minimisation et la maximisation. La barre mesure 34 pixels physiques. La taille minimale dépend de la fenêtre. DockWM accepte deux pixels de différence par bord et ajuste les séparations selon les tailles constatées. Si les contraintes restent incompatibles, il annule le dépôt. Le test graphique a validé un panneau de 150 × 80 pixels et une fenêtre WPF qui impose une largeur supérieure au rectangle demandé.
+> [!IMPORTANT]
+> Every tab you activate in the selected pane becomes visible to the audience. Before opening sensitive content, choose **Mettre en pause** from the tray menu or press **Space** while the presentation window has focus.
 
-## Limite connue
+Choose **Afficher la présentation** to bring the preview back. Stop sharing in Teams before closing the presentation window.
 
-Sur certaines applications, le rectangle bleu apparaît mais le dépôt dans un petit panneau échoue encore, même quand la fenêtre accepte cette taille à la main. Les ajustements de taille ne résolvent pas ce cas. La cause reste à identifier.
+DockWM uses Windows Graphics Capture to mirror the active window locally. It does not record or transmit the frames. Other floating windows, separate dialogs and audio are outside the DockWM capture. Protected content may appear black.
 
-## Démarrage avec Windows
+## Run at sign-in
 
-La copie installée et le raccourci ont été retirés. Réinstallation uniquement sur demande. Le script .\Install-Startup.ps1 publie une version sans console dans %LOCALAPPDATA%\Programs\DockWM et crée DockWM.lnk dans le dossier Démarrage de la session. Cette copie est indépendante des compilations du dépôt. Pour la mettre à jour, quitter la version installée via son icône de notification, puis relancer le script depuis PowerShell. Pour désactiver le lancement automatique, ouvrir shell:startup via Win+R et retirer DockWM.lnk.
+This is optional. Exit DockWM, then run the [installation script](Install-Startup.ps1) from the repository root.
 
-La version de démarrage et la version de développement partagent le même verrou de session. Les tests --smoke utilisent un verrou séparé.
+```powershell
+.\Install-Startup.ps1
+```
+
+The script publishes a console-free copy to `%LOCALAPPDATA%\Programs\DockWM` and adds `DockWM.lnk` to your personal Startup folder. To update that copy, quit DockWM and rerun the script.
+
+To disable automatic startup, press **Win + R**, enter `shell:startup`, and remove `DockWM.lnk`. To uninstall the published copy, quit DockWM and delete the installation directory above.
+
+## Known limitations
+
+- Some apps reject small panes even when you can resize them manually to the same dimensions. The blue preview may appear before the drop fails.
+- Presentation updates can lag after the source resolution changes. Check the Teams preview after resizing your pane.
+- Tabs can be reordered within their own strip. To move a tab to another pane, activate it and Shift-drag the window’s title bar.
+
+## Development
+
+[DockWM.Core](src/DockWM.Core/) calculates pane geometry, tab order and size constraints. [DockWM.App](src/DockWM.App/) handles Win32 window events, WPF overlays and presentation capture.
+
+```powershell
+dotnet build
+dotnet test
+```
+
+The [unit tests](tests/DockWM.Core.Tests/) exercise the layout engine. Two additional checks open temporary windows on an interactive Windows desktop.
+
+```powershell
+# Docking, linked resizing, tab order and window closure
+dotnet run --project src/DockWM.App -- --smoke
+
+# Local capture, tab switching, full occlusion, resizing and pause
+dotnet run --project src/DockWM.App -- --test-share
+```
+
+The second check captures the presentation window through Windows. It does not start a Teams meeting.
+
+When reporting an issue, include your Windows version, display scaling, affected app and steps to reproduce it. For a failed drop, mention whether the blue preview appeared.
+
+## License
+
+[MIT](LICENSE) © 2026 Benjamin Dufour

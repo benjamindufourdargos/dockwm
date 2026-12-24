@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="380" viewBox="0 0 1080 380" role="img" aria-labelledby="titre desc">
+  <title id="titre">Share a single pane from an ultrawide desktop</title>
+  <desc id="desc">The desktop contains an editor and a tabbed pane. Only the active dashboard appears in the presentation.</desc>
+  <defs>
+    <linearGradient id="fond" x2="1" y2="1">
+      <stop stop-color="#101c33"/><stop offset="1" stop-color="#0b1120"/>
+    </linearGradient>
+    <linearGradient id="aire" x2="0" y2="1">
+      <stop stop-color="#4de2c4" stop-opacity=".38"/><stop offset="1" stop-color="#4de2c4" stop-opacity="0"/>
+    </linearGradient>
+    <g id="rapport">
+      <rect width="300" height="178" rx="6" fill="#192941"/>
+      <text x="19" y="29" fill="#edf6ff" font-size="15" font-weight="600">Weekly visits</text>
+      <text x="281" y="29" fill="#70f0d7" text-anchor="end" font-size="14">+ 18.2%</text>
+      <path d="M20 55H280 M20 88H280 M20 121H280" stroke="#304058"/>
+      <path id="courbe" d="M20 117 54 100 83 105 112 78 146 86 180 65 212 73 250 44 280 51"/>
+      <path fill="url(#aire)" d="M20 117 54 100 83 105 112 78 146 86 180 65 212 73 250 44 280 51V140H20Z"/>
+      <use href="#courbe" fill="none" stroke="#55e4ca" stroke-width="3" stroke-linejoin="round"/>
+      <g fill="#b9c9de" font-size="12">
+        <text x="19" y="158">Jan</text><text x="137" y="158">Feb</text><text x="251" y="158">Mar</text>
+      </g>
+    </g>
+  </defs>
+  <rect width="1080" height="380" rx="18" fill="url(#fond)"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <g fill="#f3f7ff" font-weight="600" font-size="20">
+      <text x="32" y="44">Your desktop</text>
+      <text x="703" y="44">What the audience sees</text>
+    </g>
+    <rect x="32" y="69" width="254" height="237" rx="8" fill="#1b2b44"/>
+    <text x="50" y="98" fill="#d3def1" font-size="16">Editor</text>
+    <g fill="none" stroke-linecap="round" stroke-width="7">
+      <path d="M54 129H121 M79 157H168 M79 241H148" stroke="#95a7ff"/>
+      <path d="M139 129H216 M54 271H114 M103 185H198" stroke="#6491c4"/>
+      <path d="M104 213H235 M188 157H250 M164 241H199" stroke="#58708f"/>
+    </g>
+    <rect x="296" y="69" width="318" height="237" rx="8" fill="#152237" stroke="#58e2ca" stroke-width="2"/>
+    <rect x="305" y="78" width="138" height="34" rx="5" fill="#244b54"/>
+    <text x="319" y="101" font-size="16" fill="#8affea" font-weight="600">Dashboard</text>
+    <text x="468" y="101" font-size="16" fill="#aebfd8">Spreadsheet</text>
+    <use href="#rapport" x="305" y="118"/>
+    <path d="M633 187H680 M669 176 680 187 669 198" fill="none" stroke="#58e2ca" stroke-linecap="round" stroke-width="3"/>
+    <use href="#rapport" transform="translate(703 84) scale(1.15)"/>
+    <text x="32" y="346" font-size="17" fill="#c2d2e7">Switch tabs in the highlighted pane.</text>
+    <text x="703" y="346" font-size="17" fill="#81eddb">Only the active tab is shared.</text>
+  </g>
+</svg>
