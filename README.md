@@ -42,3 +42,9 @@ Test réussi sur les quatre bords, le redimensionnement dans les deux sens, une 
 Après le retrait du ciblage du bureau, le test graphique a révélé un plantage lors du rafraîchissement simultané des onglets. Le rafraîchissement utilise désormais une copie des panneaux et diffère les demandes imbriquées. Le test graphique Release est repassé après cette correction.
 
 
+
+## Démarrage avec Windows
+
+Le script .\Install-Startup.ps1 publie une version sans console dans %LOCALAPPDATA%\Programs\DockWM et crée DockWM.lnk dans le dossier Démarrage de la session. Cette copie est indépendante des compilations du dépôt. Pour la mettre à jour, quitter la version installée via son icône de notification, puis relancer le script depuis PowerShell. Pour désactiver le lancement automatique, ouvrir shell:startup via Win+R et retirer DockWM.lnk.
+
+La version de démarrage et la version de développement partagent le même verrou de session. Les tests --smoke utilisent un verrou séparé.

@@ -29,3 +29,4 @@ Le dépôt est C:\src\dargos\dockwm. Le projet repart en C# sur .NET 10 pour que
 
 - Réorganisation dans la même barre par glisser sans Maj. Conserver la sélection et la disposition. Lâcher ailleurs annule. Tester avec dotnet test et --smoke.
 L’onglet suit la souris en temps réel, sans repère de dépôt. La molette ne change pas la sélection.
+La version de démarrage est une copie publiée par Install-Startup.ps1. Les changements du dépôt ne sont pas automatiquement déployés. Préserver les groupes en cours et signaler les redémarrages nécessaires.

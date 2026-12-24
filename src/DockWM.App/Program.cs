@@ -65,6 +65,15 @@ internal sealed partial class Program
             }
             Console.WriteLine(demoMode ? "Démo A, B, C et D. Ctrl+C pour quitter." : "Ancrage actif sur les fenêtres redimensionnables. Ctrl+C pour quitter.");
             Console.WriteLine("Maj + glisser par la barre de titre. Bord pour diviser, centre pour empiler.");
+            using var menu = new System.Windows.Forms.ContextMenuStrip();
+            menu.Items.Add("Quitter DockWM", null, (_,_) => app.Shutdown());
+            using var tray = new System.Windows.Forms.NotifyIcon
+            {
+                Text = "DockWM — Maj + glisser",
+                Icon = System.Drawing.SystemIcons.Application,
+                ContextMenuStrip = menu,
+                Visible = !demoMode && !smoke
+            };
             return app.Run();
         }
         finally { UnhookWinEvent(focusHook); GC.KeepAlive(focus); UnhookWinEvent(destroyHook); GC.KeepAlive(destroyed); UnhookWinEvent(hook); GC.KeepAlive(callback); }
@@ -102,8 +111,3 @@ internal sealed partial class Program
 
     void Stop(){timer.Stop();moving=0;Render(default);}
 }
-
-
-
-
-
