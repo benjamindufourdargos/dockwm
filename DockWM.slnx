@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DockWM.App/DockWM.App.csproj" />
+  </Folder>
+  <Project Path="src/DockWM.Core/DockWM.Core.csproj" />
+  <Project Path="tests/DockWM.Core.Tests/DockWM.Core.Tests.csproj" />
+</Solution>
