@@ -8,7 +8,7 @@ public abstract record PanelNode(Rectangle Area)
 {
     public abstract IEnumerable<Pane> Leaves { get; }
     public Pane? Find(nint h) => Leaves.FirstOrDefault(p => p.Tabs.Contains(h));
-    public bool Fits => Leaves.All(p => p.Content.Width >= 160 && p.Content.Height >= 90);
+    public bool Fits => Leaves.All(p => p.Content.Width > 0 && p.Content.Height > 0);
     public abstract PanelNode Arrange(Rectangle area);
     internal abstract PanelNode? Edit(nint h, Func<Pane,PanelNode?> change);
 
@@ -63,7 +63,7 @@ public sealed record Pane : PanelNode
     public Pane(Rectangle area,nint[] tabs,nint active) : base(area) => (Tabs,Active)=(tabs,active);
     public override IEnumerable<Pane> Leaves { get { yield return this; } }
     public override PanelNode Arrange(Rectangle area) => this with { Area=area };
-    internal override PanelNode? Edit(nint h,Func<Pane,PanelNode?> change) => Tabs.Contains(h) ? change(this) : this;
+    internal override PanelNode? Edit(nint h,Func<Pane,PanelNode?> change) => (h==0 ? Tabs.Length==0 : Tabs.Contains(h)) ? change(this) : this;
     internal override PanelNode Propagate(nint h,Rectangle proposed) => Arrange(proposed);
 }
 
@@ -102,7 +102,7 @@ public sealed record Branch : PanelNode
         var child=(first ? A : B).Propagate(h,proposed);
         var pair=new DockPair(A.Area,B.Area,Across ? DockZone.Left : DockZone.Top);
         if(!first) pair=pair.Reverse();
-        var resized=pair.Resize(child.Area,new Size(160,90));
+        var resized=pair.Resize(child.Area,new Size(1,1));
         var active=child.Arrange(resized.Active);
         var other=(first ? B : A).Arrange(resized.Other);
         return new Branch(resized.Area,Across,first ? active : other,first ? other : active);

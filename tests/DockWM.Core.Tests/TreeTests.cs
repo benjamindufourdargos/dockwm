@@ -45,9 +45,12 @@ public class TreeTests
     }
 
     [Fact]
-    public void TooSmallSplitIsRejected()
+    public void SmallPanesAllowedButContentMustStayPositive()
     {
         PanelNode t=new Pane(new(0,0,300,200),[1],1);
+        Assert.True(t.Insert(2,1,DockZone.Left).Fits);
+        Assert.True(t.Insert(2,1,DockZone.Top).Insert(3,2,DockZone.Tabs).Fits);
+        t=t.Arrange(new Rectangle(0,0,1,68));
         Assert.False(t.Insert(2,1,DockZone.Left).Fits);
         Assert.False(t.Insert(2,1,DockZone.Top).Insert(3,2,DockZone.Tabs).Fits);
     }

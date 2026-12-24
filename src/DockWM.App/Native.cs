@@ -7,7 +7,6 @@ internal static class Native
 {
     const string User = "user32.dll";
     internal delegate void EventProc(nint hook, uint type, nint hwnd, int obj, int child, uint thread, uint time);
-    delegate bool EnumProc(nint hwnd, nint data);
     [StructLayout(LayoutKind.Sequential)]
     struct Rect { public int Left, Top, Right, Bottom;
         public Rectangle Bounds => Rectangle.FromLTRB(Left,Top,Right,Bottom); }
@@ -18,33 +17,27 @@ internal static class Native
     [DllImport(User)] internal static extern bool GetCursorPos(out Point pos);
     [DllImport(User)] static extern short GetAsyncKeyState(int key);
     [DllImport(User)] static extern bool GetWindowRect(nint h,out Rect r);
-    [DllImport(User)] static extern bool EnumWindows(EnumProc callback,nint data);
     [DllImport(User)] internal static extern bool IsIconic(nint h);
     [DllImport(User)] static extern bool IsWindowVisible(nint h);
     [DllImport(User, EntryPoint="GetWindowLongW")] internal static extern int Style(nint h,int index);
     [DllImport(User, EntryPoint="SetWindowLongW")] internal static extern int SetStyle(nint h,int index,int style);
     [DllImport(User)] internal static extern bool SetWindowPos(nint h,nint order,int x,int y,int w,int height,uint flags);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(nint h,int attr,out Rect r,int size);
-    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(nint h,int attr,out int value,int size);
 
+    [DllImport("dwmapi.dll",EntryPoint="DwmFlush")] internal static extern int FlushFrame();
     internal static bool Down(int key) => GetAsyncKeyState(key)<0;
     internal static Rectangle Bounds(nint h) => GetWindowRect(h,out var r) ? r.Bounds : Rectangle.Empty;
 
-    internal static nint FindTarget(Point cursor,nint moving,nint overlay,HashSet<nint>? allowed)
+    [StructLayout(LayoutKind.Sequential)]
+    struct MonitorInfo { public int Size; public Rect Screen, Work; public uint Flags; }
+    [DllImport(User)] static extern nint MonitorFromPoint(Point point,uint flags);
+    [DllImport(User,EntryPoint="GetMonitorInfoW")] static extern bool GetMonitorInfo(nint monitor,ref MonitorInfo info);
+    internal static Rectangle WorkArea(Point point)
     {
-        nint found=0;
-        EnumWindows((h,_)=>{
-            if(h==moving || h==overlay || (allowed!=null && !allowed.Contains(h))
-                || !IsWindowVisible(h) || IsIconic(h) || (Style(h,-20)&0x80)!=0
-                || (Style(h,-16)&0x40000)==0 || !Bounds(h).Contains(cursor)) return true;
-            if(DwmGetWindowAttribute(h,14,out int cloaked,4)==0 && cloaked!=0) return true;
-            var bounds=DwmGetWindowAttribute(h,9,out Rect frame,16)==0 ? frame.Bounds : Bounds(h);
-            if(!bounds.Contains(cursor)) return true;
-            found=h;
-            return false;
-        },0);
-        return found;
+        var info=new MonitorInfo{Size=Marshal.SizeOf<MonitorInfo>()};
+        return GetMonitorInfo(MonitorFromPoint(point,0),ref info) ? info.Work.Bounds : Rectangle.Empty;
     }
+
     [DllImport(User)] internal static extern bool IsZoomed(nint h);
     [DllImport(User)] internal static extern bool ShowWindow(nint h,int cmd);
     [DllImport(User)] internal static extern bool IsWindow(nint h);

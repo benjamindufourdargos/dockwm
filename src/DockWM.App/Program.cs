@@ -55,10 +55,10 @@ internal sealed partial class Program
                 var area=SystemParameters.WorkArea;
                 double x=area.Left+area.Width*.025, y=area.Top+area.Height*.06;
                 double w=area.Width*.27, h=area.Height*.26;
-                var a=Sample("A   •   Colonne","1. Maj + glisser vers le bord gauche de B.",x,y,w,h);
-                var b=Sample("B   •   Espace de travail","Commence par déposer A ici, à gauche.",area.Left+area.Width*.33,y,area.Width*.64,area.Height*.86);
-                var c=Sample("C   •   Panneau","2. Dépose-moi en bas de B avec Maj.",x,y+area.Height*.30,w,h);
-                var d=Sample("D   •   Onglet","3. Dépose-moi au centre de C avec Maj.",x,y+area.Height*.60,w,h);
+                var a=Sample("A   •   Colonne","1. Maj + glisser vers la gauche de l’écran.",x,y,w,h);
+                var b=Sample("B   •   Espace de travail","2. Dépose-moi dans la moitié libre.",area.Left+area.Width*.33,y,area.Width*.64,area.Height*.86);
+                var c=Sample("C   •   Panneau","3. Dépose-moi en bas du panneau droit.",x,y+area.Height*.30,w,h);
+                var d=Sample("D   •   Onglet","4. Dépose-moi au centre de C avec Maj.",x,y+area.Height*.60,w,h);
                 if(smoke) app.Dispatcher.InvokeAsync(()=>{
                     app.Shutdown(Smoke(a,b,c,d));
                 },DispatcherPriority.ApplicationIdle);
@@ -93,9 +93,10 @@ internal sealed partial class Program
     void OnEvent(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
     {
         if(type==11){if(h==moving && h!=0)Finish();return;}
-        if(h==0 || h==surface || (demo!=null && !demo.Contains(h))) return;
+        if(h==0 || h==surface || (demo!=null && !demo.Contains(h)) ||
+           (Style(h,-20)&0x80)!=0 || (Style(h,-16)&0x40000)==0) return;
         Stop();
-        initial=Bounds(h); resizing=false; candidate=0;
+        initial=Bounds(h); resizing=false; pending=Rectangle.Empty;
         moving=h;
         timer.Start();
     }

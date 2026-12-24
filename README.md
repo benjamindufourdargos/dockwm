@@ -15,33 +15,31 @@ La solution DockWM.slnx contient DockWM.Core, DockWM.App et DockWM.Core.Tests. L
 
     dotnet run --project src/DockWM.App -- --demo
 
-Avec Maj, déposer A à gauche de B, puis C en bas de B et D au centre de C. Relâcher le bouton avant Maj. Choisir C ou D par clic sur les onglets, puis étirer A vers la droite. Pour détacher, déplacer la fenêtre active par sa barre de titre native sans Maj. Pour quitter, fermer les quatre fenêtres ou utiliser Ctrl+C dans la console.
+Avec Maj, déposer A vers le bord gauche de l’écran. Déposer ensuite B dans la moitié libre, C dans le bas du panneau droit puis D au centre de C. Si une fenêtre de démo masque une autre, utiliser Alt+Tab. Fermer les quatre fenêtres pour quitter la démo.
 
-Pour gérer les applications du bureau, quitter la démo puis exécuter :
+Pour activer le gestionnaire sur les applications réelles, quitter la version installée via son icône puis utiliser :
 
     dotnet run --project src/DockWM.App
 
-Ctrl+C arrête le gestionnaire. Les fenêtres restent à leur dernière position, y compris les fenêtres superposées. Aucune disposition enregistrée.
+## Dock global
 
-DockWM ne propose un ancrage que sur une autre fenêtre. Les onglets affichent le nom court de l’application et le titre complet au survol. Pour les processus inconnus, le nom de l’exécutable sert de libellé.
+Une seule disposition couvre la zone de travail hors barre des tâches. Le premier dépôt avec Maj fixe le moniteur. Au centre, la fenêtre remplit la zone. Sur un bord, elle occupe une moitié et laisse un panneau vide. Un dépôt dans ce panneau le remplit entièrement. Ensuite, viser un bord de panneau pour le diviser ou son centre pour ajouter un onglet. Le calcul ignore les fenêtres flottantes, même au premier plan.
+
+Les séparations internes sont réglables et les bords extérieurs restent fixes. Déplacer une fenêtre par sa barre de titre sans Maj la détache. La fermeture ou le retrait du dernier membre réinitialise le choix du moniteur. Aucune disposition enregistrée.
+
+Pour réorganiser les onglets, les glisser dans leur barre sans Maj. L’ordre évolue en direct. Échap ou un lâcher hors de la barre annule. La molette ne sélectionne aucun onglet. Les noms courts sont affichés, les titres complets accessibles au survol.
 
 ## Avancement
 
-La démo à quatre fenêtres avec divisions imbriquées et onglets a été validée par l’utilisateur. Le nouveau moteur PanelNode permet les divisions récursives et plusieurs groupes d’onglets. Les fenêtres inactives restent derrière la fenêtre sélectionnée à la même position. La bande de 34 pixels apparaît à partir de deux onglets. Un détachement ou une fermeture redistribue la place.
-
-Compilation sans avertissement. 21 tests xUnit passent en Release. Le test graphique Release vérifie aussi les noms courts, le changement immédiat d’ordre et l’annulation hors de la barre. Ce test supplémentaire ouvre quatre fenêtres WPF dédiées :
+28 tests xUnit passent en Debug. Le test graphique sur quatre fenêtres WPF dédiées a vérifié la première moitié libre dans les quatre directions, le remplissage de la zone restante, les divisions, les onglets, le redimensionnement et la fermeture.
 
     dotnet run --project src/DockWM.App -- --smoke
 
-Test réussi sur les quatre bords, le redimensionnement dans les deux sens, une disposition imbriquée à quatre fenêtres, deux piles indépendantes, les dimensions des barres, la sélection, le détachement et la fermeture. Il appelle les méthodes de sélection et placement ainsi que le traitement de fermeture directement. Il ne reproduit pas les clics et gestes souris.
+Ce test appelle directement les traitements de dépôt et de sélection. Restent à valider à la souris les applications réelles, les changements de DPI, la minimisation et la maximisation. La barre mesure 34 pixels physiques. La taille minimale dépend de la fenêtre. DockWM accepte deux pixels de différence par bord et ajuste les séparations selon les tailles constatées. Si les contraintes restent incompatibles, il annule le dépôt. Le test graphique a validé un panneau de 150 × 80 pixels et une fenêtre WPF qui impose une largeur supérieure au rectangle demandé.
 
-À valider manuellement : libellés des applications externes, Alt+Tab, changement de DPI, minimisation et maximisation. Barre en pixels physiques, minimum de contenu 160 × 90 pixels, placement annulé si les dimensions sont refusées. Le glisser se fait par la barre de titre native. Pour réorganiser les onglets, glisser sans Maj dans la même barre. L’onglet suit directement la souris et ses voisins changent de place pendant le geste. La molette ne change plus la sélection. Échap ou un lâcher hors de la barre annule. Le transfert direct entre groupes reste à développer.
+## Limite connue
 
-
-
-Après le retrait du ciblage du bureau, le test graphique a révélé un plantage lors du rafraîchissement simultané des onglets. Le rafraîchissement utilise désormais une copie des panneaux et diffère les demandes imbriquées. Le test graphique Release est repassé après cette correction.
-
-
+Sur certaines applications, le rectangle bleu apparaît mais le dépôt dans un petit panneau échoue encore, même quand la fenêtre accepte cette taille à la main. Les ajustements de taille ne résolvent pas ce cas. La cause reste à identifier.
 
 ## Démarrage avec Windows
 

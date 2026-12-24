@@ -21,10 +21,10 @@ Le dépôt est C:\src\dargos\dockwm. Le projet repart en C# sur .NET 10 pour que
 - Prévoir une couche Windows pour Win32, une UI WPF limitée aux rectangles et aux onglets, et une application en arrière-plan. Séparer ces couches au moment de leur implémentation.
 - Étudier SetWinEventHook hors processus. MOVESIZESTART et MOVESIZEEND couvrent aussi le redimensionnement. Comparer les rectangles et suivre LOCATIONCHANGE. Prévoir les écrans à DPI différents et coordonnées négatives.
 - Depuis la racine, lancer dotnet build puis dotnet test. Les tests de géométrie ne valident pas les interactions réelles entre fenêtres. Faire les essais interactifs avec des fenêtres de test dédiées.
-- Geste Maj validé sur la prévisualisation. Un déplacement ordinaire détache la fenêtre et la voisine reprend la place. La démo à quatre fenêtres avec divisions imbriquées et onglets est validée. Conserver les divisions récursives et les piles indépendantes. Vérifier aussi avec dotnet run --project src/DockWM.App -- --smoke sur fenêtres dédiées. Pour le bord extérieur, le comportement local reste à valider avec l’utilisateur.
+- Geste Maj validé sur la prévisualisation. Un déplacement ordinaire détache la fenêtre et la voisine reprend la place. La démo à quatre fenêtres avec divisions imbriquées et onglets est validée. Conserver les divisions récursives et les piles indépendantes. Vérifier aussi avec dotnet run --project src/DockWM.App -- --smoke sur fenêtres dédiées.
 
 
-- Ancrage uniquement entre fenêtres. Le ciblage du bureau a été retiré à la demande de la personne utilisatrice. Conserver les noms courts des onglets et le titre complet au survol.
+- Un seul dock global sur la zone de travail du premier moniteur choisi. Cibler les panneaux par géométrie, ignorer les fenêtres flottantes. Les bords externes restent fixes. Aucune seconde racine. Conserver les noms courts et les titres au survol.
 - Une session réelle peut être active. Compiler et tester en Release si Debug est verrouillé. Un redémarrage perd les groupes en mémoire.
 
 - Réorganisation dans la même barre par glisser sans Maj. Conserver la sélection et la disposition. Lâcher ailleurs annule. Tester avec dotnet test et --smoke.
