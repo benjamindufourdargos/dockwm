@@ -76,12 +76,22 @@ public sealed record Branch : PanelNode
     internal Branch(Rectangle area,bool across,PanelNode a,PanelNode b) : base(area) => (Across,A,B)=(across,a,b);
     public override IEnumerable<Pane> Leaves => A.Leaves.Concat(B.Leaves);
     int Length(Rectangle r) => Across ? r.Width : r.Height;
-    internal Branch Divide(Rectangle area,int cut)
+    internal Branch Divide(Rectangle area,int cut,bool keepDividers=false)
     {
         var left = Across ? area with { Width=cut } : area with { Height=cut };
         var right = Across ? area with { X=left.Right, Width=area.Width-cut }
                            : area with { Y=left.Bottom, Height=area.Height-cut };
+        if(keepDividers)return new(area,Across,ResizeBounds(A,left),ResizeBounds(B,right));
         return new(area,Across,A.Arrange(left),B.Arrange(right));
+    }
+
+    // Only panes touching a moving edge should absorb the change.
+    static PanelNode ResizeBounds(PanelNode node,Rectangle area)
+    {
+        if(node.Area==area)return node;
+        if(node is not Branch b)return node.Arrange(area);
+        int cut=b.Across ? b.A.Area.Right-area.Left : b.A.Area.Bottom-area.Top;
+        return b.Divide(area,cut,keepDividers:true);
     }
     public override PanelNode Arrange(Rectangle area) => area==Area ? this :
         Divide(area,(int)Math.Round((double)Length(A.Area)*Length(area)/Math.Max(1,Length(Area))));
@@ -97,15 +107,13 @@ public sealed record Branch : PanelNode
 
     internal override PanelNode Propagate(nint h,Rectangle proposed)
     {
-        // Only the changed subtree can move this divider. Its sibling reflows
-        // proportionally, then the combined outer bounds propagate up one level.
         bool first=A.Find(h)!=null;
         var child=(first ? A : B).Propagate(h,proposed);
         var pair=new DockPair(A.Area,B.Area,Across ? DockZone.Left : DockZone.Top);
         if(!first) pair=pair.Reverse();
         var resized=pair.Resize(child.Area,new Size(1,1));
-        var active=child.Arrange(resized.Active);
-        var other=(first ? B : A).Arrange(resized.Other);
+        var active=ResizeBounds(child,resized.Active);
+        var other=ResizeBounds(first ? B : A,resized.Other);
         return new Branch(resized.Area,Across,first ? active : other,first ? other : active);
     }
 }

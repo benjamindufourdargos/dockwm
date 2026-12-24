@@ -95,7 +95,7 @@ internal sealed partial class Program
 
     // Keep retries bounded. Only changed panes participate, so an unrelated
     // window with special sizing rules cannot veto the drop.
-    static PanelNode? FitAndPlace(PanelNode tree,PanelNode? previous,nint skip=0)
+    static PanelNode? FitAndPlace(PanelNode tree,PanelNode? previous,nint skip=0,PanelNode? resizeOrigin=null)
     {
         var limits=new Dictionary<nint,Size>();
         var next=tree;
@@ -127,7 +127,7 @@ internal sealed partial class Program
                 limits[h]=min;
             }
             if(complete)return next;
-            var adjusted=WindowFit.Resolve(tree,limits);
+            var adjusted=resizeOrigin==null ? WindowFit.Resolve(tree,limits) : WindowFit.ResolveResize(resizeOrigin,tree,limits);
             if(adjusted==null)return null;
             next=adjusted;
         }
@@ -176,7 +176,7 @@ internal sealed partial class Program
         var root=Group(a);
         if(root==null || IsZoomed(a))return;
         var next=ScreenDock.Resize(root,a,Frame(a));
-        next=FitAndPlace(next,final ? null : root,final ? 0 : a);
+        next=FitAndPlace(next,final ? null : root,final ? 0 : a,resizeOrigin:root);
         if(next==null)
         {
             Apply(root,final ? 0 : a);
@@ -281,6 +281,20 @@ internal sealed partial class Program
             Place(b,beforeB);
             Console.WriteLine($"{preview.Zone} OK");
         }
+        layout=new Pane(area,[a],a).Insert(c,a,DockZone.Right).Insert(b,a,DockZone.Right);
+        Apply(layout);
+        var fixedPane=Frame(a);
+        var third=Frame(c);
+        third.X-=30;
+        third.Width+=30;
+        if(!Place(c,third))return 37;
+        Sync(c,false);
+        Sync(c,true);
+        if(Frame(a)!=fixedPane || Frame(b).Left!=fixedPane.Right || Frame(b).Right!=third.Left || Frame(c)!=third)return 38;
+        Console.WriteLine("Independent column dividers OK");
+        layout=null;
+        Place(a,origin);
+        Place(b,beforeB);
         var last=DockPreview.Compute(area,new Point(area.Left+5,area.Top+area.Height/2),true)!.Value;
         var free=DockPair.Split(area,last).Other;
         if(!Dock(a,Center(last.Bounds) with { X=area.Left+5 },last.Bounds) || !Dock(b,Center(free),free))return 11;

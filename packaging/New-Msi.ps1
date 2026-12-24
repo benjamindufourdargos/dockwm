@@ -71,7 +71,14 @@ New-DockTable CustomAction 'Action CHAR(72) NOT NULL,Type SHORT NOT NULL,Source 
 foreach($sequence in 'InstallExecuteSequence','InstallUISequence','AdminExecuteSequence','AdminUISequence'){
     New-DockTable $sequence 'Action CHAR(72) NOT NULL,Condition CHAR(255),Sequence SHORT' Action
 }
+New-DockTable MsiShortcutProperty 'MsiShortcutProperty CHAR(72) NOT NULL,Shortcut_ CHAR(72) NOT NULL,PropertyKey CHAR(255) NOT NULL,PropVariantValue CHAR(255) NOT NULL' MsiShortcutProperty
+New-DockTable Icon 'Name CHAR(72) NOT NULL,Data OBJECT NOT NULL' Name
+$icon=$wi.CreateRecord(2)
+$icon.StringData(1)='DockWM.ico'
+$icon.SetStream(2,(Resolve-Path "$PSScriptRoot\..\src\DockWM.App\DockWM.ico").Path)
+$views.Icon.Modify(1,$icon)
 $props=@{
+    ARPPRODUCTICON='DockWM.ico'
     ProductName='DockWM';Manufacturer='Benjamin Dufour';ProductVersion=$Version
     ProductCode=$product;UpgradeCode=$upgrade;ProductLanguage='1033'
     ARPURLINFOABOUT='https://github.com/benjamindufourdargos/dockwm'
@@ -133,6 +140,13 @@ foreach($dest in 'ProgramMenuFolder','StartupFolder'){
     $owner=if($dest -eq 'StartupFolder'){'StartupShortcut'}else{'CINSTALLDIR'}
     Add-DockRow Shortcut @("Shortcut$dest",$dest,'DockWM',$owner,'[#DockWMExe]',$null,'DockWM - Shift + drag to dock a window',$null,$null,$null,1,'INSTALLDIR')
 }
+# Windows associates unpackaged toasts with this Start menu shortcut.
+Add-DockRow MsiShortcutProperty @('AppId','ShortcutProgramMenuFolder','System.AppUserModel.ID','BenjaminDufour.DockWM')
+Add-DockRow MsiShortcutProperty @('ToastId','ShortcutProgramMenuFolder','System.AppUserModel.ToastActivatorCLSID','{DAF50B9C-D9B6-493B-9B9D-A00AD501FC72}')
+$protocol='Software\Classes\dockwm-update'
+Add-DockRow Registry @('UpdateUri',1,$protocol,$null,'URL:DockWM update','CINSTALLDIR')
+Add-DockRow Registry @('UpdateScheme',1,$protocol,'URL Protocol','DockWM','CINSTALLDIR')
+Add-DockRow Registry @('UpdateAction',1,"$protocol\shell\open\command",$null,'"[#DockWMExe]" --update-action "%1"','CINSTALLDIR')
 Add-DockRow Media @(1,$n,$null,'#app.cab',$null,$null)
 Add-DockRow CustomAction @('LaunchDockWM',210,'DockWMExe',$null)
 $actions=[ordered]@{

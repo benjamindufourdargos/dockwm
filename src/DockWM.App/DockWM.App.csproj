@@ -3,12 +3,16 @@
     <OutputType>Exe</OutputType>
     <OutputType Condition="'$(DockWMDesktop)' == 'true'">WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <ApplicationIcon>DockWM.ico</ApplicationIcon>
+    <Version>0.1.1</Version>
+    <DefineConstants Condition="'$(DockWMMsi)' == 'true'">$(DefineConstants);DOCKWM_MSI</DefineConstants>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="DockWM.ico" LogicalName="DockWM.ico" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <Using Include="System.IO" />

@@ -28,8 +28,19 @@ internal sealed partial class Program
     static int Main(string[] args)
     {
         SetProcessDpiAwarenessContext(-4);
+#if DOCKWM_MSI
+        if(args is ["--update-action",var uri])return UpdateToast.Activate(uri);
+        if(args.Contains("--update-action"))return 1;
+#endif
         using var mutex=new Mutex(true,(args.Contains("--smoke") || args.Contains("--test-share")) ? @"Local\DockWM.Smoke" : @"Local\DockWM.Preview",out bool first);
         if(!first){Console.WriteLine("DockWM is already running.");return 1;}
+#if DOCKWM_MSI
+        if(args.Length==0)
+        {
+            UpdateToast.Identify();
+            if(PendingUpdate.Resume())return 0;
+        }
+#endif
         return new Program().Run(args.Contains("--demo"),args.Contains("--smoke"),args.Contains("--test-share"));
     }
 
@@ -71,14 +82,20 @@ internal sealed partial class Program
             Console.WriteLine("Hold Shift and drag a title bar. Drop on an edge to split or in the center to add a tab.");
             using var menu = new System.Windows.Forms.ContextMenuStrip();
             ConfigurePresentation(menu);
-            menu.Items.Add("Quit DockWM", null, (_,_) => app.Shutdown());
+            using var icon=new System.Drawing.Icon(typeof(Program).Assembly.GetManifestResourceStream("DockWM.ico")!,System.Windows.Forms.SystemInformation.SmallIconSize);
             using var tray = new System.Windows.Forms.NotifyIcon
             {
                 Text = "DockWM — Shift + drag",
-                Icon = System.Drawing.SystemIcons.Application,
+                Icon = icon,
                 ContextMenuStrip = menu,
                 Visible = !demoMode && !smoke
             };
+#if DOCKWM_MSI
+            using var updates=demoMode || smoke || testShare ? null : new UpdateMenu(menu,tray,()=>app.Shutdown());
+            menu.Items.Add("Quit DockWM",null,(_,_)=>{ if(updates!=null)updates.Quit(); else app.Shutdown(); });
+#else
+            menu.Items.Add("Quit DockWM",null,(_,_)=>app.Shutdown());
+#endif
             return app.Run();
         }
         finally { UnhookWinEvent(focusHook); GC.KeepAlive(focus); UnhookWinEvent(destroyHook); GC.KeepAlive(destroyed); UnhookWinEvent(hook); GC.KeepAlive(callback); }

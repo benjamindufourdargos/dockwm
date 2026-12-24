@@ -12,7 +12,7 @@ On an ultrawide monitor, you can also [present one pane in Teams](#present-one-p
 
 ## Install on Windows x64
 
-[**Download DockWM 0.1.0 for Windows x64**](https://github.com/benjamindufourdargos/dockwm/releases/download/v0.1.0/DockWM-Setup-x64.msi) · [SHA-256](https://github.com/benjamindufourdargos/dockwm/releases/download/v0.1.0/DockWM-Setup-x64.msi.sha256)
+[**Download DockWM for Windows x64**](https://github.com/benjamindufourdargos/dockwm/releases/latest/download/DockWM-Setup-x64.msi) · [SHA-256](https://github.com/benjamindufourdargos/dockwm/releases/latest/download/DockWM-Setup-x64.msi.sha256)
 
 Double-click the downloaded MSI. The installer includes .NET, installs for your user account, starts DockWM immediately and adds it to your sign-in apps. Find DockWM in the notification area.
 
@@ -25,6 +25,17 @@ msiexec.exe /i ".\DockWM-Setup-x64.msi" /passive /norestart
 Append `AUTOSTART=0` to skip automatic startup or `LAUNCH=0` to skip opening DockWM immediately. Quit any running copy before updating. To uninstall, choose **Quit DockWM** in the tray menu, then remove **DockWM** in Windows Settings → Apps.
 
 The MSI is unsigned. Windows may display an unknown publisher warning. DockWM is not in the public WinGet catalog yet. See [packaging instructions](packaging/README.md) to build the MSI.
+
+### Updates
+
+If you installed 0.1.0, quit DockWM and run the latest MSI once to enable updates. Starting with 0.1.1, the MSI edition checks GitHub Releases at startup and every 24 hours. You can also right-click the tray icon and select **Check for updates**.
+
+DockWM downloads new stable releases in the background and verifies the MSI against the SHA-256 digest from GitHub. Choose an action in the Windows notification or use the tray menu. Ignoring the notification leaves DockWM running and you will get a reminder at the next daily check.
+
+- **Install on exit** queues the update for **Quit DockWM**, sign-out, shutdown or restart. Uncheck the option in the tray menu to cancel. DockWM stays closed after a manual quit.
+- **Update to … and restart** closes DockWM, installs the update and reopens it immediately. Your applications stay open, but the dock layout is lost.
+
+Windows can interrupt the installer during shutdown. In that case DockWM retries the approved update on its next launch before managing windows. Updates use Windows PowerShell and Windows Installer. Source builds and the startup script do not check for updates.
 
 ## Try it
 

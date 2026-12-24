@@ -10,6 +10,32 @@ public static class WindowFit
         Math.Abs(actual.Left-wanted.Left)<=2 && Math.Abs(actual.Top-wanted.Top)<=2 &&
         Math.Abs(actual.Right-wanted.Right)<=2 && Math.Abs(actual.Bottom-wanted.Bottom)<=2;
 
+    // During a drag, give a constrained pane space back only on the edge
+    // that moved. Replaying that edge also updates every pane along it.
+    public static PanelNode? ResolveResize(PanelNode before,PanelNode next,IReadOnlyDictionary<nint,Size> limits)
+    {
+        foreach(var (id,min) in limits)
+        {
+            var old=before.Find(id)!.Content;
+            var current=next.Find(id)!.Content;
+            int left=current.Left,top=current.Top,right=current.Right,bottom=current.Bottom;
+            if(current.Width<min.Width)
+            {
+                if(old.Width<min.Width)return null;
+                if(left>old.Left)left=right-min.Width;
+                else right=left+min.Width;
+            }
+            if(current.Height<min.Height)
+            {
+                if(old.Height<min.Height)return null;
+                if(top>old.Top)top=bottom-min.Height;
+                else bottom=top+min.Height;
+            }
+            var corrected=Rectangle.FromLTRB(left,top,right,bottom);
+            if(corrected!=current)next=ScreenDock.Resize(next,id,corrected);
+        }
+        return next;
+    }
     public static PanelNode? Resolve(PanelNode tree,IReadOnlyDictionary<nint,Size> limits)
     {
         Size Minimum(PanelNode node)
