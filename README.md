@@ -26,7 +26,7 @@ Append `AUTOSTART=0` to skip automatic startup or `LAUNCH=0` to skip opening Doc
 
 [Code signing policy](docs/code-signing.md) · [Privacy policy](docs/privacy.md)
 
-DockWM is applying for free code signing through [SignPath Foundation](https://signpath.org/). Versions 0.1.0 and 0.1.1 are unsigned. Windows may display an unknown publisher warning. DockWM is not in the public WinGet catalog yet. See [packaging instructions](packaging/README.md) to build the MSI.
+DockWM has applied for free code signing through [SignPath Foundation](https://signpath.org/). Versions 0.1.0 through 0.1.2 are unsigned. Windows may display an unknown publisher warning. DockWM is not in the public WinGet catalog yet. See [packaging instructions](packaging/README.md) to build the MSI.
 
 ### Updates
 
@@ -71,6 +71,8 @@ dotnet run --project src/DockWM.App
 You can dock apps that are already open. To quit, press **Ctrl + C** or right-click the DockWM tray icon and choose **Quit DockWM**. Your apps stay open. DockWM does not save layouts between sessions.
 
 ## Mouse controls
+
+Starting with 0.1.2, DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab to its title. Use the scroll arrows when the tabs no longer fit on one line. The active tab uses the Windows accent color as its background and a semibold label. Dragging a tab moves it immediately without switching to it.
 
 | Action | Gesture |
 | --- | --- |

@@ -1,6 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
+using System.Collections.ObjectModel;
 using System.Windows.Interop;
 using System.Windows.Media;
 using DockWM.Core;
@@ -8,17 +8,26 @@ using static DockWM.App.Native;
 
 namespace DockWM.App;
 
-internal sealed class TabStrip : Window
+internal sealed partial class TabStrip : Window
 {
-    readonly UniformGrid row = new(){Rows=1};
+    // Keep the native Fluent tab template and follow live Windows accent/theme changes.
+    static readonly DependencyProperty AccentBrushProperty=DependencyProperty.Register(
+        "AccentBrush",typeof(Brush),typeof(TabStrip),new PropertyMetadata(null, (owner,args)=>{
+            var strip=(TabStrip)owner;
+            if(args.NewValue is Brush accent)strip.row.Resources["TabViewItemHeaderBackgroundSelected"]=accent;
+            else strip.row.Resources.Remove("TabViewItemHeaderBackgroundSelected");
+        }));
+
+    readonly ObservableCollection<TabItem> items=[];
     readonly Action<nint> select;
     readonly nint handle;
     nint active;
-    nint[] tabs=[];
     readonly Action<nint,int> move;
     int originalIndex;
     double grabOffset;
-    Border? lifted;
+    readonly TranslateTransform dragOffset=new();
+    double[] slots=[];
+    TabItem? lifted;
     nint pressed;
     Point start;
     bool dragging;
@@ -27,13 +36,12 @@ internal sealed class TabStrip : Window
     {
         select=onSelect;
         move=onMove;
-        WindowStyle=WindowStyle.None;
-        ResizeMode=ResizeMode.NoResize;
-        ShowInTaskbar=false;
-        ShowActivated=false;
-        Width=1; Height=1;
-        Background=new SolidColorBrush(Color.FromRgb(26,32,44));
-        Content=row;
+        InitializeComponent();
+        SetResourceReference(AccentBrushProperty,"AccentFillColorDefaultBrush");
+        row.ItemsSource=items;
+        row.SelectionChanged+=(_,_)=>{
+            if(row.SelectedItem is TabItem { Tag: nint h } && active!=0 && h!=active && pressed==0)select(h);
+        };
         MouseMove+=(_,e)=>{if(pressed!=0)Track(e.GetPosition(row));};
         MouseLeftButtonUp+=(_,e)=>{if(pressed!=0)EndGesture(e.GetPosition(row));};
         LostMouseCapture+=(_,_)=>CancelGesture();
@@ -43,17 +51,25 @@ internal sealed class TabStrip : Window
         SetStyle(handle,-20,Style(handle,-20)|0x80);
     }
 
+    int IndexOf(nint window)
+    {
+        for(int i=0;i<items.Count;i++)
+            if((nint)items[i].Tag==window)return i;
+        return -1;
+    }
+
     internal void BeginGesture(nint h,Point point)
     {
         CancelGesture();
-        originalIndex=Array.IndexOf(tabs,h);
+        originalIndex=IndexOf(h);
         if(originalIndex<0 || !CaptureMouse())return;
         start=point;
         pressed=h;
-        grabOffset=point.X-originalIndex*row.ActualWidth/tabs.Length;
+        grabOffset=point.X-items[originalIndex].TranslatePoint(default,row).X;
     }
 
-    bool Inside(Point point) => point.X>=0 && point.X<row.ActualWidth &&
+    // Dropping in the unused part of the strip places the tab last.
+    bool Inside(Point point) => point.X>=0 && point.X<ActualWidth &&
         point.Y>=0 && point.Y<row.ActualHeight;
 
     internal void Track(Point point)
@@ -64,28 +80,46 @@ internal sealed class TabStrip : Window
             if(Math.Abs(point.X-start.X)<SystemParameters.MinimumHorizontalDragDistance &&
                Math.Abs(point.Y-start.Y)<SystemParameters.MinimumVerticalDragDistance)return;
             dragging=true;
-            lifted=(Border)row.Children[originalIndex];
-            Panel.SetZIndex(lifted,1);
+            lifted=items[originalIndex];
+            // Snapshot insertion positions with the dragged tab removed. Reordering cannot
+            // shift the thresholds under a stationary pointer.
+            slots=new double[items.Count];
+            int slot=0;
+            foreach(var item in items)
+            {
+                if(item==lifted)continue;
+                slots[slot+1]=slots[slot]+item.ActualWidth;
+                slot++;
+            }
+            lifted.RenderTransform=dragOffset;
+            Panel.SetZIndex(lifted,int.MaxValue);
+            if(!lifted.IsSelected)lifted.SetResourceReference(Control.BackgroundProperty,"SolidBackgroundFillColorBaseBrush");
             ToolTipService.SetIsEnabled(lifted,false);
         }
 
-        double width=row.ActualWidth/tabs.Length;
-        double left=Math.Clamp(point.X-grabOffset,0,Math.Max(0,row.ActualWidth-width));
-        int target=Math.Clamp((int)(left/width+0.5),0,tabs.Length-1);
-        ShiftTo(target);
-        lifted!.RenderTransform=new TranslateTransform(left-target*width,0);
+        var tab=lifted!;
+        var panel=(FrameworkElement)VisualTreeHelper.GetParent(tab);
+        var pointer=row.TranslatePoint(point,panel);
+        double left=Math.Clamp(pointer.X-grabOffset,0,slots[^1]);
+        int source=items.IndexOf(tab);
+        int target=source;
+        // A small dead zone avoids swapping back on the next jittery mouse event.
+        while(target+1<slots.Length && left>(slots[target]+slots[target+1])/2+2)target++;
+        while(target>0 && left<(slots[target-1]+slots[target])/2-2)target--;
+        if(target!=source)
+        {
+            ShiftTo(target);
+            row.UpdateLayout();
+        }
+        // Visual offset excludes the transform applied on the previous mouse event.
+        dragOffset.X=left-VisualTreeHelper.GetOffset(tab).X;
     }
 
     void ShiftTo(int target)
     {
-        int source=Array.IndexOf(tabs,pressed);
+        int source=items.IndexOf(lifted!);
         if(source<0 || source==target)return;
-        var order=tabs.ToList();
-        order.RemoveAt(source);
-        order.Insert(target,pressed);
-        tabs=order.ToArray();
-        row.Children.RemoveAt(source);
-        row.Children.Insert(target,lifted!);
+        items.Move(source,target);
         move(pressed,target);
     }
 
@@ -112,8 +146,10 @@ internal sealed class TabStrip : Window
         dragging=false;
         if(lifted!=null)
         {
-            lifted.RenderTransform=Transform.Identity;
-            Panel.SetZIndex(lifted,0);
+            dragOffset.X=0;
+            lifted.ClearValue(RenderTransformProperty);
+            lifted.ClearValue(Panel.ZIndexProperty);
+            if(!lifted.IsSelected)lifted.ClearValue(Control.BackgroundProperty);
             ToolTipService.SetIsEnabled(lifted,true);
             lifted=null;
         }
@@ -122,34 +158,40 @@ internal sealed class TabStrip : Window
 
     public void ShowPane(Pane pane)
     {
-        if(active!=pane.Active || !tabs.SequenceEqual(pane.Tabs))
+        if(!items.Select(tab=>(nint)tab.Tag).SequenceEqual(pane.Tabs))
         {
             ResetGesture();
-            tabs=pane.Tabs;
-            active=pane.Active;
-            row.Children.Clear();
-            foreach(var h in tabs)
+            active=0;
+            items.Clear();
+            foreach(var h in pane.Tabs)
             {
-                bool current=h==active;
-                var title=Native.AppName(h);
-                var label=new TextBlock{Text=title,VerticalAlignment=VerticalAlignment.Center,
-                    FontWeight=current ? FontWeights.SemiBold : FontWeights.Normal,
-                    Foreground=Brushes.White,TextTrimming=TextTrimming.CharacterEllipsis};
-                var tab=new Border{Child=label,ToolTip=Native.Title(h),Padding=new Thickness(9,0,6,0),
-                    Background=current ? new SolidColorBrush(Color.FromRgb(36,80,138)) : Background,
-                    BorderBrush=current ? Brushes.DeepSkyBlue : Brushes.SlateGray,
-                    BorderThickness=new Thickness(0,0,1,current ? 3 : 1),
-                    Cursor=System.Windows.Input.Cursors.Hand};
-                tab.MouseLeftButtonDown+=(_,e)=>{e.Handled=true;BeginGesture(h,e.GetPosition(row));};
-                row.Children.Add(tab);
+                var tab=new TabItem {
+                    Header=Native.AppName(h),HeaderTemplate=(DataTemplate)Resources["TabLabel"],
+                    Tag=h,ToolTip=Native.Title(h),Padding=new Thickness(0),
+                    MinWidth=0,MinHeight=0,HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch,
+                    Cursor=System.Windows.Input.Cursors.Hand
+                };
+                // Delay selection until mouse-up so dragging an inactive tab never activates it.
+                tab.PreviewMouseLeftButtonDown+=(_,e)=>{e.Handled=true;BeginGesture(h,e.GetPosition(row));};
+                items.Add(tab);
             }
+        }
+        bool refresh=active!=pane.Active || !IsVisible;
+        if(active!=pane.Active)
+        {
+            active=pane.Active;
+            row.SelectedIndex=IndexOf(active);
         }
         if(!IsVisible)Show();
         var r=pane.Area;
         // The strip follows its application in the normal desktop z-order.
         SetWindowPos(handle,active,r.X,r.Y,r.Width,pane.Header,0x210);
+        if(refresh)
+        {
+            // Complete the layout after native positioning, even when the HWND size did not change.
+            row.InvalidateVisual();
+            UpdateLayout();
+            if(row.SelectedItem is TabItem selected)selected.BringIntoView();
+        }
     }
 }
-
-
-

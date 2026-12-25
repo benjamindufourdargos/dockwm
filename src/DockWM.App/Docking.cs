@@ -295,6 +295,21 @@ internal sealed partial class Program
         layout=null;
         Place(a,origin);
         Place(b,beforeB);
+        // A third tab must have a layout immediately, without mouse input or a test-side UpdateLayout.
+        if(!Dock(a,Center(area),area) || !Dock(b,Center(area),area))return 45;
+        var stack=bars[a].row;
+        bars[a].UpdateLayout();
+        if(!Dock(c,Center(area),area))return 46;
+        var added=(System.Windows.Controls.TabItem)stack.Items[2];
+        if(!added.IsSelected || !added.IsVisible || added.ActualWidth<=0 || !added.IsArrangeValid)return 47;
+        SelectTab(a,true);
+        if(added.IsSelected || stack.SelectedIndex!=0)return 48;
+        Detach(c);
+        Detach(b);
+        Detach(a);
+        Place(a,origin);
+        Place(b,beforeB);
+        Console.WriteLine("Third tab visible and selected without mouse input OK");
         var last=DockPreview.Compute(area,new Point(area.Left+5,area.Top+area.Height/2),true)!.Value;
         var free=DockPair.Split(area,last).Other;
         if(!Dock(a,Center(last.Bounds) with { X=area.Left+5 },last.Bounds) || !Dock(b,Center(free),free))return 11;
@@ -309,18 +324,41 @@ internal sealed partial class Program
         var strip=bars[c];
         strip.UpdateLayout();
         var midpoint=strip.ActualHeight/2;
+        var control=strip.row;
+        var farRight=new System.Windows.Point(strip.ActualWidth-4,midpoint);
+        var dragged=(System.Windows.Controls.TabItem)control.Items[0];
         strip.BeginGesture(c,new System.Windows.Point(5,midpoint));
-        strip.Track(new System.Windows.Point(strip.ActualWidth-4,midpoint));
+        // A rendered frame must not feed its translation into the next pointer movement.
+        foreach(int delta in new[]{10,14,12,16})
+        {
+            strip.Track(new System.Windows.Point(5+delta,midpoint));
+            strip.UpdateLayout();
+            if(Math.Abs(dragged.TranslatePoint(default,control).X-delta)>1)return 49;
+        }
+        strip.Track(farRight);
         if(Group(c)!.Find(c)!.Tabs[0]!=d || !strip.IsMouseCaptured)return 30;
-        strip.EndGesture(new System.Windows.Point(strip.ActualWidth-4,midpoint));
+        if(control.SelectedIndex!=1 || control.SelectedItem is not System.Windows.Controls.TabItem { Tag: nint selected } || selected!=c)return 39;
+        strip.EndGesture(farRight);
         var reordered=Group(c)!.Find(c)!;
         if(!reordered.Tabs.SequenceEqual(new nint[]{d,c}) || reordered.Active!=c || bars[c]!=strip)return 28;
-        strip.BeginGesture(c,new System.Windows.Point(strip.ActualWidth-4,midpoint));
+        strip.UpdateLayout();
+        var lastTab=(System.Windows.Controls.TabItem)control.Items[1];
+        strip.BeginGesture(c,lastTab.TranslatePoint(new System.Windows.Point(5,midpoint),control));
         strip.Track(new System.Windows.Point(1,midpoint));
         if(Group(c)!.Find(c)!.Tabs[0]!=c)return 31;
         strip.EndGesture(new System.Windows.Point(1,-10));
         if(Group(c)!.Find(c)!.Tabs[0]!=d)return 29;
-        Console.WriteLine("Tab reordering and cancellation OK");
+        if(control.SelectedIndex!=1 || !strip.IsVisible)return 40;
+        strip.BeginGesture(d,new System.Windows.Point(5,midpoint));
+        strip.EndGesture(new System.Windows.Point(5,midpoint));
+        if(control.SelectedIndex!=0 || Group(d)!.Find(d)!.Active!=d)return 41;
+        SelectTab(c,true);
+        strip.BeginGesture(d,new System.Windows.Point(5,midpoint));
+        strip.Track(farRight);
+        if(control.SelectedIndex!=0 || Group(c)!.Find(c)!.Active!=c || !strip.IsMouseCaptured)return 42;
+        strip.EndGesture(new System.Windows.Point(1,-10));
+        if(control.SelectedIndex!=1 || Group(c)!.Find(c)!.Tabs[0]!=d)return 43;
+        Console.WriteLine("WPF tab selection, active and inactive tab reordering and cancellation OK");
         var resized=Frame(a);
         resized.Width+=20;
         Place(a,resized);
