@@ -1,0 +1,16 @@
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <msi-file path="DockWM-Setup-x64.msi" subject="DockWM" author="Benjamin Dufour">
+      <pe-file path="Programs/DockWM/DockWM.App.exe" product-name="DockWM">
+        <authenticode-sign/>
+      </pe-file>
+      <pe-file path="Programs/DockWM/DockWM.App.dll" product-name="DockWM">
+        <authenticode-sign/>
+      </pe-file>
+      <pe-file path="Programs/DockWM/DockWM.Core.dll" product-name="DockWM">
+        <authenticode-sign/>
+      </pe-file>
+      <authenticode-sign/>
+    </msi-file>
+  </zip-file>
+</artifact-configuration>

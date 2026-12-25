@@ -10,7 +10,7 @@ $build = Join-Path $dist ([guid]::NewGuid().ToString('N'))
 $payload = Join-Path $build 'app'
 Push-Location $root
 try {
-    dotnet publish src/DockWM.App -c Release -r win-x64 --self-contained true -p:DockWMDesktop=true -p:DockWMMsi=true "-p:Version=$Version" -p:DebugType=None -p:DebugSymbols=false --artifacts-path $build -o $payload
+    dotnet publish src/DockWM.App -c Release -r win-x64 --self-contained true -p:DockWMDesktop=true -p:DockWMMsi=true -p:Product=DockWM -p:IncludeSourceRevisionInInformationalVersion=false "-p:Version=$Version" -p:DebugType=None -p:DebugSymbols=false --artifacts-path $build -o $payload
     if ($LASTEXITCODE) { throw 'Publish failed.' }
     Copy-Item LICENSE -Destination "$payload\LICENSE.txt"
     $runtime = (Get-Content "$payload\DockWM.App.runtimeconfig.json" -Raw | ConvertFrom-Json).runtimeOptions

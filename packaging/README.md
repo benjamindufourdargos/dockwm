@@ -40,3 +40,13 @@ $msi = '.\artifacts\0.1.1\DockWM-Setup-x64.msi'
 ```
 
 Local validation checks the manifests. The release asset must be publicly downloadable and the [WinGet submission](https://learn.microsoft.com/windows/package-manager/package/repository) accepted before users can run `winget install --id BenjaminDufour.DockWM --exact`.
+
+## GitHub Actions and SignPath
+
+The [Windows workflow](../.github/workflows/windows.yml) tests and packages main, pull requests, manual runs and version tags. The unsigned installer is a temporary build artifact. Only a tag push in the original repository can trigger signing and publishing.
+
+After acceptance, connect the SignPath GitHub App to this repository. Create a submitter with no approval rights. Configure a signing policy that requires manual approval and verifies the repository, workflow and version tag. Use [signpath.xml](signpath.xml) as the default artifact configuration. Check the three paths against the SignPath artifact preview and confirm the certificate subject before enabling production signing.
+
+Store the submitter token in the Actions secret `SIGNPATH_API_TOKEN`. Set repository variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_POLICY_SLUG`. Set `SIGNPATH_ENABLED` to `true` only after configuration and review. Leave it unset to build without publishing.
+
+Push a new tag such as `v0.1.2` on a reviewed commit. Review the request in SignPath within two hours. Failed or missing approval blocks publication. Regenerate WinGet manifests from the final signed installer before any catalog submission.

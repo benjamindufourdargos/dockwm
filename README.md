@@ -24,7 +24,9 @@ msiexec.exe /i ".\DockWM-Setup-x64.msi" /passive /norestart
 
 Append `AUTOSTART=0` to skip automatic startup or `LAUNCH=0` to skip opening DockWM immediately. Quit any running copy before updating. To uninstall, choose **Quit DockWM** in the tray menu, then remove **DockWM** in Windows Settings → Apps.
 
-The MSI is unsigned. Windows may display an unknown publisher warning. DockWM is not in the public WinGet catalog yet. See [packaging instructions](packaging/README.md) to build the MSI.
+[Code signing policy](docs/code-signing.md) · [Privacy policy](docs/privacy.md)
+
+DockWM is applying for free code signing through [SignPath Foundation](https://signpath.org/). Versions 0.1.0 and 0.1.1 are unsigned. Windows may display an unknown publisher warning. DockWM is not in the public WinGet catalog yet. See [packaging instructions](packaging/README.md) to build the MSI.
 
 ### Updates
 
