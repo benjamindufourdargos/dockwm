@@ -43,7 +43,7 @@ Local validation checks the manifests. The release asset must be publicly downlo
 
 ## GitHub Actions and SignPath
 
-The [Windows workflow](../.github/workflows/windows.yml) tests and packages main, pull requests, manual runs and version tags. The unsigned installer is a temporary build artifact. Only a tag push in the original repository can trigger signing and publishing.
+The [Windows workflow](../.github/workflows/windows.yml) tests and packages pull requests targeting main, version tags and manual runs. Pushing main and a release tag together triggers only the tag build. The unsigned installer is a temporary build artifact. Only a tag push in the original repository can trigger signing and publishing.
 
 After acceptance, connect the SignPath GitHub App to this repository. Create a submitter with no approval rights. Configure a signing policy that requires manual approval and verifies the repository, workflow and version tag. Use [signpath.xml](signpath.xml) as the default artifact configuration. Check the three paths against the SignPath artifact preview and confirm the certificate subject before enabling production signing.
 
