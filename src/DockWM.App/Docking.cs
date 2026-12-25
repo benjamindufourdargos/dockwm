@@ -325,7 +325,7 @@ internal sealed partial class Program
         strip.UpdateLayout();
         var midpoint=strip.ActualHeight/2;
         var control=strip.row;
-        var farRight=new System.Windows.Point(strip.ActualWidth-4,midpoint);
+        var farRight=new System.Windows.Point(control.ActualWidth-4,midpoint);
         var dragged=(System.Windows.Controls.TabItem)control.Items[0];
         strip.BeginGesture(c,new System.Windows.Point(5,midpoint));
         // A rendered frame must not feed its translation into the next pointer movement.

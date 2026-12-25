@@ -11,11 +11,14 @@ namespace DockWM.App;
 internal sealed partial class TabStrip : Window
 {
     // Keep the native Fluent tab template and follow live Windows accent/theme changes.
-    static readonly DependencyProperty AccentBrushProperty=DependencyProperty.Register(
-        "AccentBrush",typeof(Brush),typeof(TabStrip),new PropertyMetadata(null, (owner,args)=>{
+    static readonly DependencyProperty AccentBrushProperty=HeaderBrush("AccentBrush","TabViewItemHeaderBackgroundSelected");
+    static readonly DependencyProperty InactiveBrushProperty=HeaderBrush("InactiveBrush","TabViewItemHeaderBackground");
+
+    static DependencyProperty HeaderBrush(string name,string key)=>DependencyProperty.Register(
+        name,typeof(Brush),typeof(TabStrip),new PropertyMetadata(null, (owner,args)=>{
             var strip=(TabStrip)owner;
-            if(args.NewValue is Brush accent)strip.row.Resources["TabViewItemHeaderBackgroundSelected"]=accent;
-            else strip.row.Resources.Remove("TabViewItemHeaderBackgroundSelected");
+            if(args.NewValue is Brush brush)strip.row.Resources[key]=brush;
+            else strip.row.Resources.Remove(key);
         }));
 
     readonly ObservableCollection<TabItem> items=[];
@@ -38,6 +41,7 @@ internal sealed partial class TabStrip : Window
         move=onMove;
         InitializeComponent();
         SetResourceReference(AccentBrushProperty,"AccentFillColorDefaultBrush");
+        SetResourceReference(InactiveBrushProperty,"SolidBackgroundFillColorQuarternaryBrush");
         row.ItemsSource=items;
         row.SelectionChanged+=(_,_)=>{
             if(row.SelectedItem is TabItem { Tag: nint h } && active!=0 && h!=active && pressed==0)select(h);
@@ -69,7 +73,7 @@ internal sealed partial class TabStrip : Window
     }
 
     // Dropping in the unused part of the strip places the tab last.
-    bool Inside(Point point) => point.X>=0 && point.X<ActualWidth &&
+    bool Inside(Point point) => point.X>=0 && point.X<row.ActualWidth &&
         point.Y>=0 && point.Y<row.ActualHeight;
 
     internal void Track(Point point)
@@ -93,7 +97,6 @@ internal sealed partial class TabStrip : Window
             }
             lifted.RenderTransform=dragOffset;
             Panel.SetZIndex(lifted,int.MaxValue);
-            if(!lifted.IsSelected)lifted.SetResourceReference(Control.BackgroundProperty,"SolidBackgroundFillColorBaseBrush");
             ToolTipService.SetIsEnabled(lifted,false);
         }
 
@@ -149,7 +152,6 @@ internal sealed partial class TabStrip : Window
             dragOffset.X=0;
             lifted.ClearValue(RenderTransformProperty);
             lifted.ClearValue(Panel.ZIndexProperty);
-            if(!lifted.IsSelected)lifted.ClearValue(Control.BackgroundProperty);
             ToolTipService.SetIsEnabled(lifted,true);
             lifted=null;
         }
