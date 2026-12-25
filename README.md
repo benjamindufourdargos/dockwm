@@ -34,8 +34,8 @@ If you installed 0.1.0, quit DockWM and run the latest MSI once to enable update
 
 DockWM downloads new stable releases in the background and verifies the MSI against the SHA-256 digest from GitHub. Choose an action in the Windows notification or use the tray menu. Ignoring the notification leaves DockWM running and you will get a reminder at the next daily check.
 
-- **Install on exit** queues the update for **Quit DockWM**, sign-out, shutdown or restart. Uncheck the option in the tray menu to cancel. DockWM stays closed after a manual quit.
-- **Update to … and restart** closes DockWM, installs the update and reopens it immediately. Your applications stay open, but the dock layout is lost.
+- **Update on exit** queues the update for **Quit DockWM**, sign-out, shutdown or restart. Uncheck the option in the tray menu to cancel. DockWM stays closed after a manual quit.
+- **Update now** closes DockWM, installs the update and reopens it immediately. Your applications stay open, but the dock layout is lost.
 
 Windows can interrupt the installer during shutdown. In that case DockWM retries the approved update on its next launch before managing windows. Updates use Windows PowerShell and Windows Installer. Source builds and the startup script do not check for updates.
 

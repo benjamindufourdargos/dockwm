@@ -59,11 +59,11 @@ internal sealed class UpdateToast : IDisposable
                 <toast activationType="protocol" launch="https://github.com/{ReleaseUpdate.Repository}/releases/tag/v{version}">
                   <visual><binding template="ToastGeneric">
                     <text>DockWM {version} is ready</text>
-                    <text>Restart now to update, or install when you quit or shut down Windows. Restarting clears your dock layout.</text>
+                    <text>Updating now reopens DockWM and clears your dock layout. You can also update when DockWM closes.</text>
                   </binding></visual>
                   <actions>
-                    <action content="Update and restart" activationType="protocol" arguments="{Button(restart)}"/>
-                    <action content="Install on exit" activationType="protocol" arguments="{Button(queue)}"/>
+                    <action content="Update now" activationType="protocol" arguments="{Button(restart)}"/>
+                    <action content="Update on exit" activationType="protocol" arguments="{Button(queue)}"/>
                   </actions>
                 </toast>
                 """);

@@ -8,8 +8,8 @@ internal sealed class UpdateMenu : IDisposable
 {
     readonly Forms.NotifyIcon tray;
     readonly Forms.ToolStripMenuItem check=new("Check for updates");
-    readonly Forms.ToolStripMenuItem onExit=new("Install on exit") { Visible=false,CheckOnClick=true };
-    readonly Forms.ToolStripMenuItem restart=new("Update and restart") { Visible=false };
+    readonly Forms.ToolStripMenuItem onExit=new("Update on exit") { Visible=false,CheckOnClick=true };
+    readonly Forms.ToolStripMenuItem restart=new("Update now") { Visible=false };
     readonly Forms.Timer timer=new() { Interval=(int)TimeSpan.FromDays(1).TotalMilliseconds };
     readonly CancellationTokenSource stop=new();
     readonly Version current=typeof(Program).Assembly.GetName().Version!;
@@ -70,15 +70,15 @@ internal sealed class UpdateMenu : IDisposable
                 if(stop.IsCancellationRequested)return;
                 path=downloaded;
                 ready=update;
-                onExit.Text=$"Install {update.Version} on exit";
-                restart.Text=$"Update to {update.Version} and restart";
+                onExit.ToolTipText=$"Install DockWM {update.Version} when DockWM closes.";
+                restart.ToolTipText=$"Install DockWM {update.Version} and reopen DockWM. Your dock layout will be cleared.";
                 onExit.Checked=false;
                 onExit.Visible=restart.Visible=true;
             }
             toast?.Dispose();
             toast=new UpdateToast();
             toast.Show(update.Version,()=>Quit(true),()=>Queue(true),()=>
-            Notify($"DockWM {update.Version} is ready. Right-click the tray icon to install on exit or restart now."));
+            Notify($"DockWM {update.Version} is ready. Right-click the tray icon to update now or on exit."));
         }
         catch(Exception ex)
         {
@@ -136,7 +136,7 @@ internal sealed class UpdateMenu : IDisposable
             catch(Exception ex)
             {
                 Debug.WriteLine(ex);
-                MessageBox.Show("Could not start the updater. Uncheck install on exit to quit without updating.","DockWM");
+                MessageBox.Show("Could not start the updater. Uncheck Update on exit to quit without updating.","DockWM");
                 return;
             }
         }
