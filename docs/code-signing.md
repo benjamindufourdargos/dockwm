@@ -2,7 +2,7 @@
 
 DockWM is an MIT-licensed Windows utility maintained by [Benjamin Dufour](https://github.com/benjamindufourdargos) with support from Dargos.
 
-Versions 0.1.0 through 0.1.3 are unsigned. We have applied to the SignPath Foundation program. The planned attribution for approved releases is “Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).” This applies only to releases that carry a valid signature.
+Versions 0.1.0 through 0.1.4 are unsigned. We have applied to the SignPath Foundation program. The planned attribution for approved releases is “Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).” This applies only to releases that carry a valid signature.
 
 ## Who can approve a release?
 

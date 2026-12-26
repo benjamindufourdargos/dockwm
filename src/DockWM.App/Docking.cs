@@ -23,7 +23,7 @@ internal sealed partial class Program
 
     void OnFocus(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
     {
-        if(h!=0 && h==GetForegroundWindow() && Group(h)?.Find(h)?.Header>0)
+        if(h!=0 && h==GetForegroundWindow() && Group(h)?.Find(h)?.HasTabs==true)
             SelectTab(h,false);
     }
 
@@ -74,13 +74,13 @@ internal sealed partial class Program
     void RefreshBarsOnce()
     {
         var keep=new HashSet<nint>();
-        foreach(var pane in (layout?.Leaves ?? Enumerable.Empty<Pane>()).Where(p=>p.Header>0).ToArray())
+        foreach(var pane in (layout?.Leaves ?? Enumerable.Empty<Pane>()).Where(p=>p.HasTabs).ToArray())
         {
             var key=pane.Tabs.FirstOrDefault(bars.ContainsKey,pane.Tabs[0]);
             keep.Add(key);
             if(!bars.TryGetValue(key,out var strip))
                 bars[key]=strip=new TabStrip(h=>SelectTab(h,true),MoveTab);
-            if(IsZoomed(pane.Active) || IsIconic(pane.Active)){strip.Hide();continue;}
+            if(IsZoomed(pane.Active) || IsIconic(pane.Active)){strip.Suspend();continue;}
             // Inactive tabs stay behind the active window. No process is hidden or suspended.
             foreach(var h in pane.Tabs)
                 if(h!=pane.Active && !IsIconic(h))SetWindowPos(h,pane.Active,0,0,0,0,0x213);
@@ -322,12 +322,39 @@ internal sealed partial class Program
         SelectTab(c,true);
         if(Group(d)!.Find(d)!.Active!=c)return 16;
         var strip=bars[c];
+        var now=Environment.TickCount64+2000;
+        var edge=new Point(low.Left+50,low.Top+4);
+        strip.UpdateHover(Center(low),false,now);
+        if(strip.IsVisible || Frame(c)!=low || Frame(d)!=low)return 50;
+        strip.UpdateHover(edge,true,now+200);
+        strip.UpdateHover(edge,false,now+400);
+        if(strip.IsVisible)return 51;
+        strip.UpdateHover(edge,false,now+600);
+        if(!strip.IsVisible || Frame(c)!=low)return 52;
+        var near=edge with { Y=low.Top+60 };
+        strip.UpdateHover(Center(low),false,now+950);
+        strip.UpdateHover(near,true,now+960,shift:true);
+        if(strip.IsVisible)return 54;
+        strip.UpdateHover(near,false,now+970,shift:true);
+        if(!strip.IsVisible)return 55;
+        Console.WriteLine("Shift reveals nearby tabs immediately without interrupting window drags OK");
+        Console.WriteLine("Full-height panes, delayed tab reveal and auto-hide OK");
         strip.UpdateLayout();
         var midpoint=strip.ActualHeight/2;
         var control=strip.row;
         var farRight=new System.Windows.Point(control.ActualWidth-4,midpoint);
         var dragged=(System.Windows.Controls.TabItem)control.Items[0];
+        var originalHeight=strip.ActualHeight;
+        dragged.MinHeight=originalHeight+12;
+        strip.UpdateLayout();
+        if(strip.ActualHeight<dragged.MinHeight || Frame(c)!=low)return 56;
+        dragged.MinHeight=0;
+        strip.UpdateLayout();
+        if(strip.ActualHeight!=originalHeight)return 57;
+        Console.WriteLine("Tab strip follows header height without resizing the pane OK");
         strip.BeginGesture(c,new System.Windows.Point(5,midpoint));
+        strip.UpdateHover(Center(low),true,now+1500);
+        if(!strip.IsVisible)return 53;
         // A rendered frame must not feed its translation into the next pointer movement.
         foreach(int delta in new[]{10,14,12,16})
         {
@@ -379,7 +406,7 @@ internal sealed partial class Program
         {
             var actual=Bounds(new System.Windows.Interop.WindowInteropHelper(bar).Handle);
             var expected=Group(key)!.Find(key)!;
-            if(actual!=new Rectangle(expected.Area.Location,new Size(expected.Area.Width,expected.Header)))return 22;
+            if(actual.Location!=expected.Area.Location || actual.Width!=expected.Area.Width || actual.Height<=0)return 22;
         }
         Console.WriteLine("Two independent tab groups and tab strip positions OK");
         CloseSample(d);

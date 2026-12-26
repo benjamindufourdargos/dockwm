@@ -13,8 +13,8 @@ public class WindowFitTests
     [Fact]
     public void LargerTabShiftsBothDividers()
     {
-        var result=WindowFit.Resolve(Tree(),new Dictionary<nint,Size>{{4,new(430,190)}});
-        Assert.Equal(new Rectangle(-430,210,430,190),result!.Find(4)!.Content);
+        var result=WindowFit.Resolve(Tree(),new Dictionary<nint,Size>{{4,new(430,224)}});
+        Assert.Equal(new Rectangle(-430,176,430,224),result!.Find(4)!.Content);
         Assert.Equal(370,result.Find(1)!.Area.Width);
         Assert.Equal(176,result.Find(2)!.Area.Height);
         Assert.Equal(Tree().Area,result.Area);

@@ -26,7 +26,9 @@ Append `AUTOSTART=0` to skip automatic startup or `LAUNCH=0` to skip opening Doc
 
 [Code signing policy](docs/code-signing.md) · [Privacy policy](docs/privacy.md)
 
-DockWM has applied for free code signing through [SignPath Foundation](https://signpath.org/). Versions 0.1.0 through 0.1.3 are unsigned. Windows may display an unknown publisher warning. DockWM is not in the public WinGet catalog yet. See [packaging instructions](packaging/README.md) to build the MSI.
+DockWM has applied for free code signing through [SignPath Foundation](https://signpath.org/). Versions 0.1.0 through 0.1.4 are unsigned. Windows may display an unknown publisher warning. DockWM is not in the public WinGet catalog yet. See [packaging instructions](packaging/README.md) to build the MSI.
+
+Right-click the DockWM tray icon to see the running version and edition (MSI or local build) at the top of the menu. Select **View on GitHub** to open the project in your browser.
 
 ### Updates
 
@@ -82,6 +84,7 @@ DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab 
 | Add a tab | Shift-drag a window to the center of an occupied pane. |
 | Cancel a drop | Release Shift before releasing the mouse button. |
 | Resize neighboring panes | Drag a shared edge without Shift. |
+| Show tabs | Hold **Shift** anywhere in the top 120 pixels of a stacked pane, or hover briefly over its top edge. Tabs overlay the window and hide when you move away. The window keeps its full height. |
 | Reorder tabs | Drag a tab along its strip. Press Esc or release outside the strip to cancel. |
 | Detach a window | Drag its native title bar without Shift. |
 

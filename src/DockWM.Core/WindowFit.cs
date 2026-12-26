@@ -49,7 +49,7 @@ public static class WindowFit
                         w=Math.Max(w,size.Width);
                         h=Math.Max(h,size.Height);
                     }
-                return new(w,h+p.Header);
+                return new(w,h);
             }
             var b=(Branch)node;
             var a=Minimum(b.A);

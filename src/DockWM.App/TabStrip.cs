@@ -25,6 +25,8 @@ internal sealed partial class TabStrip : Window
     readonly Action<nint> select;
     readonly nint handle;
     nint active;
+    System.Drawing.Rectangle paneArea;
+    long revealAt,hideAt;
     readonly Action<nint,int> move;
     int originalIndex;
     double grabOffset;
@@ -53,6 +55,46 @@ internal sealed partial class TabStrip : Window
         Deactivated+=(_,_)=>CancelGesture();
         handle=new WindowInteropHelper(this).EnsureHandle();
         SetStyle(handle,-20,Style(handle,-20)|0x80);
+        var hover=new System.Windows.Threading.DispatcherTimer { Interval=TimeSpan.FromMilliseconds(50) };
+        hover.Tick+=(_,_)=>{
+            if(active==0 || !GetCursorPos(out var cursor))return;
+            UpdateHover(cursor,Down(1),Environment.TickCount64,Down(0x10));
+        };
+        Closed+=(_,_)=>hover.Stop();
+        hover.Start();
+    }
+
+    public void Suspend()
+    {
+        active=0;
+        revealAt=0;
+        Hide();
+    }
+
+    internal void UpdateHover(System.Drawing.Point cursor,bool buttonDown,long now,bool shift=false)
+    {
+        bool shortcut=shift && !buttonDown;
+        int height=IsVisible ? Native.Bounds(handle).Height : 6;
+        if(shortcut)height=Math.Max(height,120);
+        bool inside=paneArea.Contains(cursor) && cursor.Y<paneArea.Top+height;
+        var root=inside ? GetAncestor(WindowFromPoint(cursor),2) : 0;
+        bool over=root==handle || root==active;
+        if(IsMouseCaptured || (IsVisible && over))
+        {
+            hideAt=now+300;
+            return;
+        }
+        if(!over || buttonDown)
+        {
+            revealAt=0;
+            if(IsVisible && now>=hideAt)Hide();
+            return;
+        }
+        if(revealAt==0)revealAt=now+150;
+        if((!shortcut && now<revealAt) || IsIconic(active) || IsZoomed(active))return;
+        revealAt=0;
+        hideAt=now+300;
+        Present(true);
     }
 
     int IndexOf(nint window)
@@ -160,8 +202,11 @@ internal sealed partial class TabStrip : Window
 
     public void ShowPane(Pane pane)
     {
-        if(!items.Select(tab=>(nint)tab.Tag).SequenceEqual(pane.Tabs))
+        bool changed=!items.Select(tab=>(nint)tab.Tag).SequenceEqual(pane.Tabs);
+        if(changed)
         {
+            hideAt=Environment.TickCount64+1200;
+            revealAt=0;
             ResetGesture();
             active=0;
             items.Clear();
@@ -184,10 +229,23 @@ internal sealed partial class TabStrip : Window
             active=pane.Active;
             row.SelectedIndex=IndexOf(active);
         }
-        if(!IsVisible)Show();
-        var r=pane.Area;
-        // The strip follows its application in the normal desktop z-order.
-        SetWindowPos(handle,active,r.X,r.Y,r.Width,pane.Header,0x210);
+        paneArea=pane.Area;
+        if(changed || IsVisible)Present(refresh);
+    }
+
+    void Present(bool refresh)
+    {
+        if(!IsVisible)
+        {
+            Width=paneArea.Width/VisualTreeHelper.GetDpi(this).DpiScaleX;
+            Show();
+        }
+        // Sit immediately above this application, below unrelated foreground windows.
+        var above=Native.GetWindow(active,3); // GW_HWNDPREV
+        if(above!=0 && (Style(above,-20)&8)!=0)above=0; // Stay out of the topmost band.
+        // Move without sizing. WPF measures the themed headers on the target monitor.
+        SetWindowPos(handle,above,paneArea.X,paneArea.Y,0,0,above==handle ? 0x215u : 0x211u);
+        Width=paneArea.Width/VisualTreeHelper.GetDpi(this).DpiScaleX;
         if(refresh)
         {
             // Complete the layout after native positioning, even when the HWND size did not change.

@@ -80,7 +80,16 @@ internal sealed partial class Program
             }
             Console.WriteLine(demoMode ? "Demo windows A, B, C and D. Press Ctrl+C to quit." : "DockWM is running. Press Ctrl+C to quit.");
             Console.WriteLine("Hold Shift and drag a title bar. Drop on an edge to split or in the center to add a tab.");
+            var version=typeof(Program).Assembly.GetName().Version!.ToString(3);
+#if DOCKWM_MSI
+            var title=$"DockWM v{version} (MSI)";
+#else
+            var title=$"DockWM v{version} (local build)";
+#endif
             using var menu = new System.Windows.Forms.ContextMenuStrip();
+            menu.Items.Add(new System.Windows.Forms.ToolStripLabel(title));
+            menu.Items.Add("View on GitHub",null,(_,_)=>OpenRepository());
+            menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             ConfigurePresentation(menu);
             using var icon=new System.Drawing.Icon(typeof(Program).Assembly.GetManifestResourceStream("DockWM.ico")!,System.Windows.Forms.SystemInformation.SmallIconSize);
             using var tray = new System.Windows.Forms.NotifyIcon
@@ -96,9 +105,23 @@ internal sealed partial class Program
 #else
             menu.Items.Add("Quit DockWM",null,(_,_)=>app.Shutdown());
 #endif
+            if(smoke)Console.WriteLine($"{tray.Text} | {menu.Items[0].Text} | {menu.Items[1].Text}");
             return app.Run();
         }
         finally { UnhookWinEvent(focusHook); GC.KeepAlive(focus); UnhookWinEvent(destroyHook); GC.KeepAlive(destroyed); UnhookWinEvent(hook); GC.KeepAlive(callback); }
+    }
+
+    static void OpenRepository()
+    {
+        const string url="https://github.com/"+ReleaseUpdate.Repository;
+        try
+        {
+            using var browser=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url){UseShellExecute=true});
+        }
+        catch(System.ComponentModel.Win32Exception)
+        {
+            MessageBox.Show($"Could not open your browser. Visit {url}","DockWM");
+        }
     }
 
     nint Sample(string title,string text,double x,double y,double w,double h)

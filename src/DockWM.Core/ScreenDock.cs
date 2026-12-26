@@ -47,7 +47,7 @@ public static class ScreenDock
         var area=tree.Area;
         var fixedEdges=Rectangle.FromLTRB(
             pane.Area.Left==area.Left ? area.Left : proposed.Left,
-            pane.Area.Top==area.Top ? area.Top+pane.Header : proposed.Top,
+            pane.Area.Top==area.Top ? area.Top : proposed.Top,
             pane.Area.Right==area.Right ? area.Right : proposed.Right,
             pane.Area.Bottom==area.Bottom ? area.Bottom : proposed.Bottom);
         var next=tree.Resize(window,fixedEdges);

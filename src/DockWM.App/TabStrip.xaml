@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False"
-        AllowsTransparency="True" Background="Transparent" ThemeMode="System" UseLayoutRounding="True" Width="1" Height="1">
+        AllowsTransparency="True" Background="Transparent" ThemeMode="System" UseLayoutRounding="True" Width="1" SizeToContent="Height">
     <Window.Resources>
         <DataTemplate x:Key="TabLabel">
             <TextBlock x:Name="Title" Text="{Binding}" TextTrimming="CharacterEllipsis"
@@ -15,7 +15,7 @@
             </DataTemplate.Triggers>
         </DataTemplate>
     </Window.Resources>
-    <TabControl x:Name="row" Margin="5,2,5,0" KeyboardNavigation.TabNavigation="Local">
+    <TabControl x:Name="row" TabStripPlacement="Bottom" Margin="5,0,5,2" KeyboardNavigation.TabNavigation="Local">
         <!-- Keep the standard WPF tab measurements on one line, even in narrow panes. -->
         <TabControl.Template>
             <ControlTemplate TargetType="TabControl">

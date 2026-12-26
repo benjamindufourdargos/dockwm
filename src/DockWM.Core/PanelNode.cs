@@ -46,9 +46,8 @@ public abstract record PanelNode(Rectangle Area)
 
     public PanelNode Resize(nint h, Rectangle content)
     {
-        var p = Find(h) ?? throw new ArgumentException(nameof(h));
-        var proposed = Rectangle.FromLTRB(content.Left,content.Top-p.Header,content.Right,content.Bottom);
-        var next = Propagate(h,proposed);
+        if(Find(h) is null)throw new ArgumentException(nameof(h));
+        var next = Propagate(h,content);
         return next.Fits ? next : this;
     }
     internal abstract PanelNode Propagate(nint h, Rectangle proposed);
@@ -59,8 +58,8 @@ public sealed record Pane : PanelNode
     public Guid Id { get; } = Guid.NewGuid();
     public nint[] Tabs { get; init; }
     public nint Active { get; init; }
-    public int Header => Tabs.Length > 1 ? 34 : 0;
-    public Rectangle Content => Rectangle.FromLTRB(Area.Left,Area.Top+Header,Area.Right,Area.Bottom);
+    public bool HasTabs => Tabs.Length > 1;
+    public Rectangle Content => Area;
     public Pane(Rectangle area,nint[] tabs,nint active) : base(area) => (Tabs,Active)=(tabs,active);
     public override IEnumerable<Pane> Leaves { get { yield return this; } }
     public override PanelNode Arrange(Rectangle area) => this with { Area=area };

@@ -15,6 +15,9 @@ internal static class Native
     [DllImport(User, SetLastError=true)] internal static extern nint SetWinEventHook(uint first,uint last,nint module,EventProc proc,uint pid,uint tid,uint flags);
     [DllImport(User)] internal static extern bool UnhookWinEvent(nint hook);
     [DllImport(User)] internal static extern bool GetCursorPos(out Point pos);
+    [DllImport(User)] internal static extern nint WindowFromPoint(Point point);
+    [DllImport(User)] internal static extern nint GetAncestor(nint window,uint flags);
+    [DllImport(User)] internal static extern nint GetWindow(nint window,uint command);
     [DllImport(User)] static extern short GetAsyncKeyState(int key);
     [DllImport(User)] static extern bool GetWindowRect(nint h,out Rect r);
     [DllImport(User)] internal static extern bool IsIconic(nint h);

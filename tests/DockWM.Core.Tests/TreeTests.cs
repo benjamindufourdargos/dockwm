@@ -25,10 +25,20 @@ public class TreeTests
     }
 
     [Fact]
+    public void TabsUseTheFullPaneEvenAtMinimumHeight()
+    {
+        var area=new Rectangle(-250,-300,250,1);
+        var stack=new Pane(area,[1],1).Insert(2,1,DockZone.Tabs);
+        Assert.True(stack.Fits);
+        Assert.Equal(area,stack.Find(2)!.Content);
+        Assert.Equal(area,stack.Select(1).Find(1)!.Content);
+    }
+
+    [Fact]
     public void ResizeNestedStack()
     {
         var tree=Layout();
-        var changed=tree.Resize(4,Rectangle.FromLTRB(-600,404,1,821));
+        var changed=tree.Resize(4,Rectangle.FromLTRB(-600,370,1,821));
         Assert.Equal(Area,changed.Area);
         Assert.Equal(new Rectangle(-1000,20,400,801),changed.Find(2)!.Area);
         Assert.Equal(new Rectangle(-600,20,601,350),changed.Find(1)!.Area);
@@ -42,7 +52,7 @@ public class TreeTests
         var t=Layout().Select(3);
         Assert.Equal(3,t.Find(4)!.Active);
         t=t.Remove(3)!;
-        Assert.Equal(0,t.Find(4)!.Header);
+        Assert.False(t.Find(4)!.HasTabs);
         t=t.Remove(4)!;
         Assert.Equal(Area.Height,t.Find(1)!.Area.Height);
         Assert.Equal(Area,t.Remove(2)!.Find(1)!.Content);
@@ -64,7 +74,7 @@ public class TreeTests
         PanelNode t=new Pane(new(0,0,300,200),[1],1);
         Assert.True(t.Insert(2,1,DockZone.Left).Fits);
         Assert.True(t.Insert(2,1,DockZone.Top).Insert(3,2,DockZone.Tabs).Fits);
-        t=t.Arrange(new Rectangle(0,0,1,68));
+        t=t.Arrange(new Rectangle(0,0,1,1));
         Assert.False(t.Insert(2,1,DockZone.Left).Fits);
         Assert.False(t.Insert(2,1,DockZone.Top).Insert(3,2,DockZone.Tabs).Fits);
     }
