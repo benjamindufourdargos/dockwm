@@ -42,15 +42,13 @@ internal sealed partial class Program
             }
             if(number==0)choose.DropDownItems.Add("Hold Shift and drag a window to dock it first").Enabled=false;
             depth.Visible=pause.Visible=stop.Visible=presenter!=null;
-            depth.Text=presenter?.Behind==true ? "Show presentation" : "Send presentation to back";
+            depth.Text=presenter?.Behind==true ? "Show presentation" : "Minimize presentation";
             pause.Text=presenter?.Paused==true ? "Resume presentation" : "Pause presentation";
         };
         pause.Click+=(_,_)=>presenter?.TogglePause();
         stop.Click+=(_,_)=>presenter?.Close();
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SendMessageW")]
-    static extern nint MinimizeForTest(nint h,int message,nint command,nint data);
     async Task<int> TestPresentation(nint a,nint b)
     {
         Window SampleWindow(nint h)=>(Window)HwndSource.FromHwnd(h)!.RootVisual;
@@ -58,8 +56,7 @@ internal sealed partial class Program
         var two=SampleWindow(b);
         one.Content=two.Content=null;
         var full=WorkArea(Frame(b).Location);
-        // A full-height source plus the presentation caption exceeds the normal
-        // Windows tracking limit. A narrow pane exposes any resulting side bars.
+        // A narrow full-height source exposes any side bars or scaling.
         full.Width=Math.Min(full.Width,Math.Max(400,full.Height*7/9));
         Place(b,full);
         Place(a,Frame(b));
@@ -70,6 +67,7 @@ internal sealed partial class Program
         Present(id);
         var output=presenter!;
         var handle=output.Handle;
+        if(!Frame(handle).IntersectsWith(WorkArea(full.Location)))return 101;
         async Task<bool> WaitFor(nint h,int channel)
         {
             for(int i=0;i<80;i++)
@@ -82,8 +80,14 @@ internal sealed partial class Program
         if(!await WaitFor(a,2))return 81;
         await Task.Delay(250);
         Console.WriteLine($"Presentation {ClientSize(handle)} source {Frame(a).Size}");
-        if(!output.IsNativeSize() || ClientSize(handle)!=Frame(a).Size)return 96;
+        if(!output.IsNativeSize() || output.VideoSize!=Frame(a).Size)return 96;
+        if(!output.CapturesCursor)return 97;
         using var receiver=new WindowFeed(handle);
+        bool AtBottom()=>output.CapturesCursor && receiver.CapturesCursor &&
+            Bounds(handle).Top==WorkArea(Frame(b).Location).Bottom-1;
+        if(!AtBottom() || !output.Behind || output.CaptionHeight!=0 || IsIconic(handle))return 100;
+        if(GetForegroundWindow()!=handle)return 108;
+        Console.WriteLine("Presentation opens focused at the bottom, without controls, at source resolution OK");
         async Task<bool> Receive(int channel)
         {
             for(int i=0;i<40;i++)
@@ -98,6 +102,8 @@ internal sealed partial class Program
                 // Sample just inside the two native window borders as well as the center.
                 int left=(height/2*w+4)*4;
                 int right=(height/2*w+w-5)*4;
+                if(w!=output.VideoSize.Width || height!=output.VideoSize.Height)continue;
+                if(output.Behind && data[(w*2+w/2)*4+channel]<=200)continue;
                 if(data[center+channel]>200 && data[left+channel]>200 && data[right+channel]>200 &&
                    Frame(handle).Size==new System.Drawing.Size(w,height))return true;
                 if(i%5==0)Console.WriteLine($"Receiver {w}x{height} BGR {data[center]} {data[center+1]} {data[center+2]}");
@@ -106,15 +112,34 @@ internal sealed partial class Program
         }
         if(!await Receive(2))return 86;
         Console.WriteLine("Red source OK");
-        var before=ClientSize(handle);
-        MinimizeForTest(handle,0x112,0xf020,0);
+        output.ToggleDepth();
         await Task.Delay(250);
-        if(!output.Behind || IsIconic(handle) || ClientSize(handle)!=before)return 88;
+        if(output.Behind || AtBottom() || output.CaptionHeight==0 || output.Handle!=handle)return 109;
+        var before=ClientSize(handle);
+        var initial=Bounds(handle);
+        one.Activate();
+        await Task.Delay(250);
+        if(output.Behind || output.Handle!=handle || Bounds(handle).Location!=initial.Location || GetForegroundWindow()==handle)return 102;
+        Console.WriteLine("Changing focus leaves the preview in place OK");
+        var now=Environment.TickCount64+2000;
+        output.UpdateCaption(false,now);
+        if(output.CaptionHeight!=0 || output.Behind || Frame(handle).Size!=before || Bounds(handle).Location!=initial.Location)return 104;
+        output.UpdateCaption(true,now+50);
+        if(output.CaptionHeight<=0 || output.Handle!=handle || ClientSize(handle)!=before || Bounds(handle)!=initial || GetForegroundWindow()==handle)return 105;
+        output.UpdateCaption(false,now+100);
+        if(output.CaptionHeight<=0)return 106;
+        Console.WriteLine("Overlay hides and returns without taking focus or resizing the video OK");
+        output.Activate();
+        output.Caption.MinimizeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(250);
+        if(!output.Behind || output.CaptionHeight!=0 || IsIconic(handle) || ClientSize(handle)!=before)return 88;
+        if(!AtBottom() || GetForegroundWindow()==handle)return 107;
         Console.WriteLine($"Minimize intercepted, output {before.Width} x {before.Height}");
         layout=layout.Select(b);
         if(!await WaitFor(b,0) || output.Handle!=handle)return 82;
         if(!await Receive(0))return 87;
         if(!output.Behind || IsIconic(handle) || !output.IsNativeSize())return 89;
+        if(!AtBottom())return 98;
         Console.WriteLine($"Background capture OK {ClientSize(handle)}");
         var cover=new Window{WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
             ShowActivated=false,ShowInTaskbar=false,Background=Brushes.Black,Width=10,Height=10};
@@ -137,11 +162,18 @@ internal sealed partial class Program
             two.Background=channel==2 ? Brushes.Red : Brushes.Blue;
             if(!await WaitFor(b,channel))return 93;
             if(!await Receive(channel))return 94;
-            if(!output.IsNativeSize() || ClientSize(handle)!=Frame(b).Size)return 95;
+            if(!output.IsNativeSize() || output.VideoSize!=Frame(b).Size)return 95;
+            if(!AtBottom())return 99;
             Console.WriteLine($"Background resize OK {ClientSize(handle)}");
         }
+        Console.WriteLine("Source cursor enabled and full image received without a title bar after resizing OK");
         output.ToggleDepth();
-        if(output.Behind || output.Handle!=handle)return 91;
+        if(output.Behind || output.Handle!=handle || WorkArea(Frame(handle).Location).IsEmpty)return 91;
+        var restored=Bounds(handle);
+        two.Activate();
+        await Task.Delay(250);
+        if(output.Behind || Bounds(handle).Location!=restored.Location || GetForegroundWindow()==handle)return 103;
+        Console.WriteLine("Restored preview stays in place after focus changes OK");
         output.TogglePause();
         if(output.Displayed!=0)return 83;
         output.TogglePause();
@@ -160,10 +192,14 @@ internal sealed partial class Program
         {
             presenter=new Presentation(key=>layout?.Leaves.FirstOrDefault(p=>p.Id==key)?.Active ?? 0);
             presenter.Closed+=(_,_)=>presenter=null;
-            presenter.Show();
         }
         presenter.Follow(id);
     }
+}
+
+internal sealed partial class PresentationCaption : DockPanel
+{
+    internal PresentationCaption()=>InitializeComponent();
 }
 
 internal sealed class Presentation : Window
@@ -173,6 +209,8 @@ internal sealed class Presentation : Window
     readonly TextBlock message=new(){Foreground=Brushes.White,FontSize=26,
         HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
     readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromMilliseconds(66)};
+    readonly DispatcherTimer hover=new(){Interval=TimeSpan.FromMilliseconds(80)};
+    long hideCaptionAt;
     WindowFeed? feed;
     WriteableBitmap? pixels;
     byte[] buffer=[];
@@ -181,7 +219,11 @@ internal sealed class Presentation : Window
     public bool Paused {get; private set;}
     public nint Handle=>new WindowInteropHelper(this).Handle;
     internal nint Displayed {get; private set;}
-    internal bool IsNativeSize()=>pixels!=null && ClientSize(Handle)==new System.Drawing.Size(pixels.PixelWidth,pixels.PixelHeight);
+    internal bool CapturesCursor=>feed?.CapturesCursor==true;
+    internal PresentationCaption Caption {get;}=new();
+    internal int CaptionHeight=>Caption.IsVisible ? (int)Caption.Height : 0;
+    internal System.Drawing.Size VideoSize=>ClientSize(Handle);
+    internal bool IsNativeSize()=>pixels!=null && VideoSize==new System.Drawing.Size(pixels.PixelWidth,pixels.PixelHeight);
     internal byte[] CenterPixel()
     {
         if(pixels==null)return [];
@@ -194,25 +236,44 @@ internal sealed class Presentation : Window
     {
         this.resolve=resolve;
         Title="DockWM – Presentation";
-        ResizeMode=ResizeMode.CanMinimize;
+        WindowStyle=WindowStyle.None;
+        ResizeMode=ResizeMode.NoResize;
+        AllowsTransparency=true;
         UseLayoutRounding=true;
         SourceInitialized+=(_,_)=>HwndSource.FromHwnd(Handle)!.AddHook(WindowMessage);
-        Activated+=(_,_)=>Behind=false;
         StateChanged+=(_,_)=>{
             if(WindowState==WindowState.Minimized)
                 Dispatcher.InvokeAsync(()=>{if(!closed && WindowState==WindowState.Minimized)SendBehind();});
         };
         Width=Math.Min(1296,SystemParameters.WorkArea.Width*.8);
-        Height=Width*9/16+32;
+        Height=Width*9/16;
         Background=Brushes.Black;
-        Content=new Grid{Children={image,message}};
-        WindowStartupLocation=WindowStartupLocation.CenterScreen;
+        Caption.MinimizeButton.Click+=(_,_)=>SendBehind();
+        Caption.CloseButton.Click+=(_,_)=>Close();
+        Caption.DragArea.MouseLeftButtonDown+=(_,_)=>DragMove();
+        Content=new Grid{Children={image,message,Caption}};
+        WindowStartupLocation=WindowStartupLocation.Manual;
         timer.Tick+=async (_,_)=>await Tick();
-        Closed+=(_,_)=>{closed=true;timer.Stop();Clear("");};
+        hover.Tick+=(_,_)=>{
+            if(Behind || Down(1) || !GetCursorPos(out var cursor))return;
+            UpdateCaption(GetAncestor(WindowFromPoint(cursor),2)==Handle,Environment.TickCount64);
+        };
+        Closed+=(_,_)=>{closed=true;hover.Stop();timer.Stop();Clear("");};
         PreviewKeyDown+=(_,e)=>{if(e.Key==System.Windows.Input.Key.Space && !e.IsRepeat)TogglePause();};
     }
 
     public bool Behind {get; private set;}
+    internal void UpdateCaption(bool over,long now)
+    {
+        if(Behind)return;
+        if(over)hideCaptionAt=now+500;
+        else if(now<hideCaptionAt)return;
+        SetCaption(over);
+    }
+
+    void SetCaption(bool visible)=>Caption.Visibility=visible ? Visibility.Visible : Visibility.Collapsed;
+
+    bool positioned;
     System.Drawing.Size requestedOuter;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -246,19 +307,32 @@ internal sealed class Presentation : Window
     public void ToggleDepth()
     {
         if(!Behind){SendBehind();return;}
-        Behind=false;
+        RestorePreview();
         SetWindowPos(Handle,0,0,0,0,0,0x203);
         Activate();
+    }
+
+    void RestorePreview()
+    {
+        if(!Behind)return;
+        var video=VideoSize;
+        Behind=false;
+        SetCaption(true);
+        hideCaptionAt=Environment.TickCount64+1500;
+        positioned=false;
+        SizeOutput(video.Width,video.Height);
     }
 
     void SendBehind()
     {
         if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
         var source=resolve(PanelId);
-        if(source!=0 && IsWindow(source) && !IsIconic(source))SetForegroundWindow(source);
+        if(IsActive && source!=0 && IsWindow(source) && !IsIconic(source))SetForegroundWindow(source);
+        var video=VideoSize;
         Behind=true;
-        if(pixels!=null)SizeOutput(pixels.PixelWidth,pixels.PixelHeight);
-        else SetWindowPos(Handle,1,0,0,0,0,0x213);
+        SetCaption(false);
+        SizeOutput(video.Width,video.Height);
+        SetWindowPos(Handle,1,0,0,0,0,0x213);
     }
 
     // Work in physical pixels. Preserve the source resolution independently of
@@ -270,21 +344,24 @@ internal sealed class Presentation : Window
         if(client.IsEmpty)return;
         int w=width+outer.Width-client.Width;
         int h=height+outer.Height-client.Height;
-        var work=WorkArea(outer.Location);
+        var source=resolve(PanelId);
+        var work=WorkArea(source!=0 ? Frame(source).Location : outer.Location);
         int x=outer.Left,y=outer.Top;
-        if(Behind && feed!=null)
+        if(!work.IsEmpty && (Behind || !positioned))
         {
-            var source=Frame(feed.Source);
-            x=source.Left+(source.Width-w)/2;
-            y=source.Top+(source.Height-h)/2;
+            x=work.Left+Math.Max(0,(work.Width-w)/2);
+            // Leave one row on the monitor for window pickers that filter off-screen windows.
+            y=Behind ? work.Bottom-1 : Math.Max(work.Top,work.Bottom-h);
+            positioned=true;
         }
         else if(!work.IsEmpty)
         {
             x=Math.Clamp(x,work.Left,Math.Max(work.Left,work.Right-w));
-            y=Math.Clamp(y,work.Top,Math.Max(work.Top,work.Bottom-h));
+            y=Math.Clamp(y,work.Top,Math.Max(work.Top,work.Bottom-CaptionHeight));
         }
         requestedOuter=new(w,h);
-        SetWindowPos(Handle,Behind ? 1 : 0,x,y,w,h,Behind ? 0x210u : 0x214u);
+        // A new capture size must not change the user's window order or focus.
+        SetWindowPos(Handle,0,x,y,w,h,0x214);
     }
 
     public void Follow(Guid id)
@@ -292,6 +369,21 @@ internal sealed class Presentation : Window
         PanelId=id;
         Paused=false;
         Clear("Connecting to pane…");
+        if(!IsVisible)
+        {
+            // Start parked but active so the sharing picker sees a recent window.
+            // Unlike a real minimize, the same HWND remains capturable.
+            Behind=true;
+            SetCaption(false);
+            new WindowInteropHelper(this).EnsureHandle();
+            var source=resolve(id);
+            var initial=source!=0 ? Frame(source).Size : VideoSize;
+            SizeOutput(initial.Width,initial.Height);
+            Show();
+            hover.Start();
+            SizeOutput(initial.Width,initial.Height);
+            Activate();
+        }
         timer.Start();
     }
 

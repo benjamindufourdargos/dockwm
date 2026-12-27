@@ -96,17 +96,17 @@ DockWM uses one layout on one monitor. Your first drop picks the monitor. Floati
 
 1. Dock the apps you want to show as tabs in one pane.
 2. Right-click the DockWM icon in the Windows notification area. Choose **Present a pane** and select the pane by its app names.
-3. Check the preview. In Teams, select **Share → Window → DockWM – Presentation**.
-4. Click **Minimize** on the presentation window. DockWM sends it behind your apps while keeping the video area at the source resolution.
+3. DockWM opens the presentation at the bottom edge of the screen with the controls hidden. It requests focus once so the window is recent when you open the sharing picker.
+4. In Teams, select **Share → Window → DockWM – Presentation**. The window is ready to share without any extra steps.
 
-For a full-height pane, the presentation window can extend beyond the desktop because its title bar sits above the full-resolution image.
+Point directly at the original app. DockWM includes its pointer in the shared image. In the background, the shared window contains only the video at the source resolution.
 
 Switch tabs to change what the audience sees. To show a different pane, choose **Present a pane** again. Teams keeps sharing the same window.
 
 > [!IMPORTANT]
 > Every tab you activate in the selected pane becomes visible to the audience. Before opening sensitive content, choose **Pause presentation** from the tray menu or press **Space** while the presentation window has focus.
 
-Choose **Show presentation** to bring the preview back. Stop sharing in Teams before closing the presentation window.
+Choose **Show presentation** from the tray menu to inspect the preview. Hover over the preview to show its controls over the image. Viewers can see the controls until half a second after the pointer leaves. Switching apps leaves the preview in place. Click **Minimize** to send it behind your apps at the bottom edge while keeping the full image available to Teams. Stop sharing in Teams before closing the presentation window.
 
 DockWM uses Windows Graphics Capture to mirror the active window locally. It does not record or transmit the frames. Other floating windows, separate dialogs and audio are outside the DockWM capture. Protected content may appear black.
 

@@ -61,6 +61,7 @@ internal sealed class WindowFeed : IDisposable
     long awaitingResize;
     Windows.Graphics.SizeInt32 size;
     public nint Source { get; }
+    internal bool CapturesCursor=>session.IsCursorCaptureEnabled;
     public WindowFeed(nint hwnd)
     {
         if(!GraphicsCaptureSession.IsSupported())throw new NotSupportedException();
@@ -71,10 +72,18 @@ internal sealed class WindowFeed : IDisposable
         {
             size=item.Size;
             pool=Direct3D11CaptureFramePool.CreateFreeThreaded(device,Format,2,size);
-            session=pool.CreateCaptureSession(item);
-            session.StartCapture();
+            StartSession();
         }
         catch {session?.Dispose();pool?.Dispose();device.Dispose();throw;}
+    }
+
+    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(session))]
+    void StartSession()
+    {
+        session=pool.CreateCaptureSession(item);
+        // The presenter points at the source, not at the shared preview.
+        session.IsCursorCaptureEnabled=true;
+        session.StartCapture();
     }
 
     public async Task<SoftwareBitmap?> ReadAsync()
@@ -116,8 +125,7 @@ internal sealed class WindowFeed : IDisposable
             item=Item(Source);
             size=item.Size;
             pool=Direct3D11CaptureFramePool.CreateFreeThreaded(device,Format,2,size);
-            session=pool.CreateCaptureSession(item);
-            session.StartCapture();
+            StartSession();
         }
         return null;
     }
