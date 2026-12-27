@@ -17,6 +17,17 @@ internal static class Native
     [DllImport(User)] internal static extern bool GetCursorPos(out Point pos);
     [DllImport(User)] internal static extern nint WindowFromPoint(Point point);
     [DllImport(User)] internal static extern nint GetAncestor(nint window,uint flags);
+    [DllImport(User,CharSet=CharSet.Unicode)]
+    static extern int GetClassName(nint window,System.Text.StringBuilder name,int capacity);
+
+    internal static bool PointerOverTaskbar()
+    {
+        if(!GetCursorPos(out var cursor))return false;
+        var root=GetAncestor(WindowFromPoint(cursor),2); // GA_ROOT
+        var name=new System.Text.StringBuilder(128);
+        return root!=0 && GetClassName(root,name,name.Capacity)>0 &&
+            name.ToString() is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "TaskListThumbnailWnd";
+    }
     [DllImport(User)] internal static extern nint GetWindow(nint window,uint command);
     [DllImport(User)] static extern short GetAsyncKeyState(int key);
     [DllImport(User)] static extern bool GetWindowRect(nint h,out Rect r);

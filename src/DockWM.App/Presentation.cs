@@ -18,14 +18,7 @@ internal sealed partial class Program
     void ConfigurePresentation(Forms.ContextMenuStrip menu)
     {
         var choose=new Forms.ToolStripMenuItem("Present a pane");
-        var depth=new Forms.ToolStripMenuItem();
-        menu.Items.Add(depth);
-        depth.Click+=(_,_)=>presenter?.ToggleDepth();
-        var pause=new Forms.ToolStripMenuItem("Pause presentation");
-        var stop=new Forms.ToolStripMenuItem("Close presentation");
         menu.Items.Add(choose);
-        menu.Items.Add(pause);
-        menu.Items.Add(stop);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Opening+=(_,_)=>{
             foreach(var old in choose.DropDownItems.Cast<Forms.ToolStripItem>().ToArray())old.Dispose();
@@ -41,13 +34,11 @@ internal sealed partial class Program
                 choose.DropDownItems.Add(entry);
             }
             if(number==0)choose.DropDownItems.Add("Hold Shift and drag a window to dock it first").Enabled=false;
-            depth.Visible=pause.Visible=stop.Visible=presenter!=null;
-            depth.Text=presenter?.Behind==true ? "Show presentation" : "Minimize presentation";
-            pause.Text=presenter?.Paused==true ? "Resume presentation" : "Pause presentation";
         };
-        pause.Click+=(_,_)=>presenter?.TogglePause();
-        stop.Click+=(_,_)=>presenter?.Close();
     }
+
+    [DllImport("user32.dll")]
+    static extern nint SendMessageW(nint window,int message,nint param,nint data);
 
     async Task<int> TestPresentation(nint a,nint b)
     {
@@ -64,7 +55,8 @@ internal sealed partial class Program
         two.Background=Brushes.Blue;
         layout=new Pane(Frame(a),[a,b],a);
         var id=layout.Find(a)!.Id;
-        Present(id);
+        bool taskbar=false;
+        Present(id,()=>taskbar);
         var output=presenter!;
         var handle=output.Handle;
         if(!Frame(handle).IntersectsWith(WorkArea(full.Location)))return 101;
@@ -112,7 +104,19 @@ internal sealed partial class Program
         }
         if(!await Receive(2))return 86;
         Console.WriteLine("Red source OK");
-        output.ToggleDepth();
+        // A sharing picker can activate the window and request a restore.
+        one.Activate();
+        await Task.Delay(150);
+        if(GetForegroundWindow()==handle)return 111;
+        output.Activate();
+        SendMessageW(handle,0x112,0xf120,0);
+        await Task.Delay(250);
+        if(GetForegroundWindow()!=handle || !AtBottom() || !output.Behind || output.CaptionHeight!=0)return 112;
+        Console.WriteLine("External activation and restore keep the shared window parked OK");
+        // Clicking the already active taskbar button requests minimization.
+        taskbar=true;
+        SendMessageW(handle,0x112,0xf020,0);
+        taskbar=false;
         await Task.Delay(250);
         if(output.Behind || AtBottom() || output.CaptionHeight==0 || output.Handle!=handle)return 109;
         var before=ClientSize(handle);
@@ -167,7 +171,11 @@ internal sealed partial class Program
             Console.WriteLine($"Background resize OK {ClientSize(handle)}");
         }
         Console.WriteLine("Source cursor enabled and full image received without a title bar after resizing OK");
-        output.ToggleDepth();
+        // An inactive taskbar button activates the existing window.
+        taskbar=true;
+        output.Activate();
+        await Task.Delay(150);
+        taskbar=false;
         if(output.Behind || output.Handle!=handle || WorkArea(Frame(handle).Location).IsEmpty)return 91;
         var restored=Bounds(handle);
         two.Activate();
@@ -181,16 +189,18 @@ internal sealed partial class Program
         layout=null;
         await Task.Delay(400);
         if(output.Displayed!=0)return 85;
-        output.Close();
-        Console.WriteLine("Pause and pane removal OK");
+        output.Caption.CloseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(presenter!=null || IsWindow(handle))return 110;
+        Console.WriteLine("Pause, pane removal and closing the preview OK");
         return 0;
     }
 
-    void Present(Guid id)
+    void Present(Guid id,Func<bool>? overTaskbar=null)
     {
         if(presenter==null)
         {
-            presenter=new Presentation(key=>layout?.Leaves.FirstOrDefault(p=>p.Id==key)?.Active ?? 0);
+            presenter=new Presentation(key=>layout?.Leaves.FirstOrDefault(p=>p.Id==key)?.Active ?? 0,
+                overTaskbar??PointerOverTaskbar);
             presenter.Closed+=(_,_)=>presenter=null;
         }
         presenter.Follow(id);
@@ -232,15 +242,19 @@ internal sealed class Presentation : Window
         return sample;
     }
 
-    public Presentation(Func<Guid,nint> resolve)
+    readonly Func<bool> overTaskbar;
+
+    public Presentation(Func<Guid,nint> resolve,Func<bool> overTaskbar)
     {
         this.resolve=resolve;
+        this.overTaskbar=overTaskbar;
         Title="DockWM – Presentation";
         WindowStyle=WindowStyle.None;
-        ResizeMode=ResizeMode.NoResize;
+        ResizeMode=ResizeMode.CanMinimize;
         AllowsTransparency=true;
         UseLayoutRounding=true;
         SourceInitialized+=(_,_)=>HwndSource.FromHwnd(Handle)!.AddHook(WindowMessage);
+        Activated+=(_,_)=>{if(Behind && restoreOnActivation && overTaskbar())RestorePreview();};
         StateChanged+=(_,_)=>{
             if(WindowState==WindowState.Minimized)
                 Dispatcher.InvokeAsync(()=>{if(!closed && WindowState==WindowState.Minimized)SendBehind();});
@@ -263,6 +277,7 @@ internal sealed class Presentation : Window
     }
 
     public bool Behind {get; private set;}
+    bool restoreOnActivation;
     internal void UpdateCaption(bool over,long now)
     {
         if(Behind)return;
@@ -295,21 +310,28 @@ internal sealed class Presentation : Window
             Marshal.StructureToPtr(limits,lParam,false);
             // WPF must also see the revised limits when it measures the image.
         }
-        const int WmSysCommand=0x112, Minimize=0xf020;
-        if(message==WmSysCommand && (wParam.ToInt64()&0xfff0)==Minimize)
+        const int WmSysCommand=0x112, Minimize=0xf020, Restore=0xf120;
+        if(message==WmSysCommand)
         {
-            handled=true;
-            SendBehind();
+            var command=wParam.ToInt64()&0xfff0;
+            if(Behind && (command==Restore || command==Minimize))
+            {
+                handled=true;
+                // Teams can request SC_RESTORE when selecting the shared window.
+                // Only a taskbar interaction should move the preview back on screen.
+                if(restoreOnActivation && overTaskbar())
+                {
+                    RestorePreview();
+                    Activate();
+                }
+            }
+            else if(command==Minimize)
+            {
+                handled=true;
+                SendBehind();
+            }
         }
         return 0;
-    }
-
-    public void ToggleDepth()
-    {
-        if(!Behind){SendBehind();return;}
-        RestorePreview();
-        SetWindowPos(Handle,0,0,0,0,0,0x203);
-        Activate();
     }
 
     void RestorePreview()
@@ -383,6 +405,8 @@ internal sealed class Presentation : Window
             hover.Start();
             SizeOutput(initial.Width,initial.Height);
             Activate();
+            // Only later activations should restore the parked preview.
+            restoreOnActivation=true;
         }
         timer.Start();
     }
