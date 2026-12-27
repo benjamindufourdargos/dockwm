@@ -80,34 +80,44 @@ internal sealed class WindowFeed : IDisposable
     public async Task<SoftwareBitmap?> ReadAsync()
     {
         var frame=pool.TryGetNextFrame();
-        if(frame==null)
+        if(frame!=null)
         {
-            // A static source may not submit a fresh frame after resizing.
-            if(awaitingResize!=0 && Environment.TickCount64-awaitingResize>400)
+            var current=frame.ContentSize;
+            bool resized=current.Width!=size.Width || current.Height!=size.Height;
+            using(frame)
             {
-                awaitingResize=0;
-                session.Dispose();
-                pool.Dispose();
-                item=Item(Source);
-                size=item.Size;
-                pool=Direct3D11CaptureFramePool.CreateFreeThreaded(device,Format,2,size);
-                session=pool.CreateCaptureSession(item);
-                session.StartCapture();
+                if(!resized)
+                {
+                    // A queued frame can report the new content size but still use
+                    // the old texture. Only a matching surface ends resize recovery.
+                    var surface=frame.Surface;
+                    var texture=surface.Description;
+                    if(texture.Width==size.Width && texture.Height==size.Height)
+                    {
+                        awaitingResize=0;
+                        return await SoftwareBitmap.CreateCopyFromSurfaceAsync(surface);
+                    }
+                }
             }
-            return null;
+            if(resized && current.Width>0 && current.Height>0)
+            {
+                size=current;
+                pool.Recreate(device,Format,2,size);
+                awaitingResize=Environment.TickCount64;
+            }
+            else if(awaitingResize==0)awaitingResize=Environment.TickCount64;
         }
-        awaitingResize=0;
-        var current=frame.ContentSize;
-        using(frame)
+        // A static source may not submit a fresh frame after resizing.
+        if(awaitingResize!=0 && Environment.TickCount64-awaitingResize>400)
         {
-            if(current.Width==size.Width && current.Height==size.Height)
-                return await SoftwareBitmap.CreateCopyFromSurfaceAsync(frame.Surface);
-        }
-        if(current.Width>0 && current.Height>0)
-        {
-            size=current;
-            pool.Recreate(device,Format,2,size);
-            awaitingResize=Environment.TickCount64;
+            awaitingResize=0;
+            session.Dispose();
+            pool.Dispose();
+            item=Item(Source);
+            size=item.Size;
+            pool=Direct3D11CaptureFramePool.CreateFreeThreaded(device,Format,2,size);
+            session=pool.CreateCaptureSession(item);
+            session.StartCapture();
         }
         return null;
     }

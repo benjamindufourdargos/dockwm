@@ -99,6 +99,8 @@ DockWM uses one layout on one monitor. Your first drop picks the monitor. Floati
 3. Check the preview. In Teams, select **Share → Window → DockWM – Presentation**.
 4. Click **Minimize** on the presentation window. DockWM sends it behind your apps while keeping the video area at the source resolution.
 
+For a full-height pane, the presentation window can extend beyond the desktop because its title bar sits above the full-resolution image.
+
 Switch tabs to change what the audience sees. To show a different pane, choose **Present a pane** again. Teams keeps sharing the same window.
 
 > [!IMPORTANT]
@@ -145,7 +147,7 @@ dotnet run --project src/DockWM.App -- --smoke
 dotnet run --project src/DockWM.App -- --test-share
 ```
 
-The second check captures the presentation window through Windows. It does not start a Teams meeting.
+The second check captures the presentation window through Windows. It verifies the image and resolution while the source shrinks, grows and shrinks again. It does not start a Teams meeting.
 
 When reporting an issue, include your Windows version, display scaling, affected app and steps to reproduce it. For a failed drop, mention whether the blue preview appeared.
 

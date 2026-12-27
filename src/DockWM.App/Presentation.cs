@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices.WindowsRuntime;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -56,6 +57,11 @@ internal sealed partial class Program
         var one=SampleWindow(a);
         var two=SampleWindow(b);
         one.Content=two.Content=null;
+        var full=WorkArea(Frame(b).Location);
+        // A full-height source plus the presentation caption exceeds the normal
+        // Windows tracking limit. A narrow pane exposes any resulting side bars.
+        full.Width=Math.Min(full.Width,Math.Max(400,full.Height*7/9));
+        Place(b,full);
         Place(a,Frame(b));
         one.Background=Brushes.Red;
         two.Background=Brushes.Blue;
@@ -75,7 +81,8 @@ internal sealed partial class Program
         }
         if(!await WaitFor(a,2))return 81;
         await Task.Delay(250);
-        Console.WriteLine($"Before capture {ClientSize(handle)}");
+        Console.WriteLine($"Presentation {ClientSize(handle)} source {Frame(a).Size}");
+        if(!output.IsNativeSize() || ClientSize(handle)!=Frame(a).Size)return 96;
         using var receiver=new WindowFeed(handle);
         async Task<bool> Receive(int channel)
         {
@@ -88,7 +95,11 @@ internal sealed partial class Program
                 var data=new byte[w*height*4];
                 captured.CopyToBuffer(data.AsBuffer());
                 int center=((height/2)*w+w/2)*4;
-                if(data[center+channel]>200)return true;
+                // Sample just inside the two native window borders as well as the center.
+                int left=(height/2*w+4)*4;
+                int right=(height/2*w+w-5)*4;
+                if(data[center+channel]>200 && data[left+channel]>200 && data[right+channel]>200 &&
+                   Frame(handle).Size==new System.Drawing.Size(w,height))return true;
                 if(i%5==0)Console.WriteLine($"Receiver {w}x{height} BGR {data[center]} {data[center+1]} {data[center+2]}");
             }
             return false;
@@ -115,16 +126,20 @@ internal sealed partial class Program
         if(!await WaitFor(b,1) || !await Receive(1))return 92;
         cover.Close();
         Console.WriteLine("New frame while fully covered OK");
-        var smaller=Frame(b);
+        var original=Frame(b);
+        var smaller=original;
         smaller.Width/=2;
         smaller.Height/=2;
-        Place(b,smaller);
-        two.Background=Brushes.Red;
-        if(!await WaitFor(b,2))return 93;
-        Console.WriteLine($"Received size {ClientSize(handle)}");
-        if(!await Receive(2))return 94;
-        if(!output.IsNativeSize())return 95;
-        Console.WriteLine($"Background resize OK {ClientSize(handle)}");
+        foreach(var target in new[]{smaller,original,smaller})
+        {
+            Place(b,target);
+            int channel=target==smaller ? 2 : 0;
+            two.Background=channel==2 ? Brushes.Red : Brushes.Blue;
+            if(!await WaitFor(b,channel))return 93;
+            if(!await Receive(channel))return 94;
+            if(!output.IsNativeSize() || ClientSize(handle)!=Frame(b).Size)return 95;
+            Console.WriteLine($"Background resize OK {ClientSize(handle)}");
+        }
         output.ToggleDepth();
         if(output.Behind || output.Handle!=handle)return 91;
         output.TogglePause();
@@ -198,9 +213,27 @@ internal sealed class Presentation : Window
     }
 
     public bool Behind {get; private set;}
+    System.Drawing.Size requestedOuter;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MinMaxInfo
+    {
+        public System.Drawing.Point Reserved,MaxSize,MaxPosition,MinTrackSize,MaxTrackSize;
+    }
 
     nint WindowMessage(nint hwnd,int message,nint wParam,nint lParam,ref bool handled)
     {
+        const int WmGetMinMaxInfo=0x24;
+        if(message==WmGetMinMaxInfo && !requestedOuter.IsEmpty)
+        {
+            // Allow the non-client area to extend beyond the monitor without
+            // reducing the number of source pixels available to the receiver.
+            var limits=Marshal.PtrToStructure<MinMaxInfo>(lParam);
+            limits.MaxTrackSize.X=Math.Max(limits.MaxTrackSize.X,requestedOuter.Width);
+            limits.MaxTrackSize.Y=Math.Max(limits.MaxTrackSize.Y,requestedOuter.Height);
+            Marshal.StructureToPtr(limits,lParam,false);
+            // WPF must also see the revised limits when it measures the image.
+        }
         const int WmSysCommand=0x112, Minimize=0xf020;
         if(message==WmSysCommand && (wParam.ToInt64()&0xfff0)==Minimize)
         {
@@ -250,6 +283,7 @@ internal sealed class Presentation : Window
             x=Math.Clamp(x,work.Left,Math.Max(work.Left,work.Right-w));
             y=Math.Clamp(y,work.Top,Math.Max(work.Top,work.Bottom-h));
         }
+        requestedOuter=new(w,h);
         SetWindowPos(Handle,Behind ? 1 : 0,x,y,w,h,Behind ? 0x210u : 0x214u);
     }
 
