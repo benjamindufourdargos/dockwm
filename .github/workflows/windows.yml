@@ -5,6 +5,15 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing tag to build and publish from main when signing is disabled. Leave blank for build only.'
+        type: string
+        required: false
+      release_notes:
+        description: 'Optional release notes for an existing tag'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -15,20 +24,46 @@ jobs:
     timeout-minutes: 25
     outputs:
       installer: ${{ steps.upload.outputs.artifact-id }}
+      tag: ${{ steps.release.outputs.tag }}
+      commit: ${{ steps.version.outputs.commit }}
     steps:
+      - name: Select release source
+        id: release
+        env:
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+          SIGNING: ${{ vars.SIGNPATH_ENABLED }}
+        run: |
+          $tag = ''
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_TYPE -eq 'tag') {
+            $tag = $env:GITHUB_REF_NAME
+          } elseif ($env:REQUESTED_TAG) {
+            if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -or $env:GITHUB_REF -ne 'refs/heads/main' -or $env:SIGNING -eq 'true') {
+              throw 'Manual publication requires main and disabled signing.'
+            }
+            $tag = $env:REQUESTED_TAG
+          }
+          if ($tag) {
+            if ($tag -cnotmatch '\Av[0-9]+\.[0-9]+\.[0-9]+\z') { throw 'Expected vMAJOR.MINOR.PATCH' }
+            "tag=$tag" >> $env:GITHUB_OUTPUT
+            if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { "ref=refs/tags/$tag" >> $env:GITHUB_OUTPUT }
+          }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ steps.release.outputs.ref }}
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
       - name: Determine package version
+        id: version
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           $version = ([xml](Get-Content src/DockWM.App/DockWM.App.csproj -Raw)).Project.PropertyGroup.Version
-          if ($env:GITHUB_REF_TYPE -eq 'tag') {
-            if ($env:GITHUB_REF_NAME -cnotmatch '^v(\d+\.\d+\.\d+)$') { throw 'Expected vMAJOR.MINOR.PATCH' }
-            $version = $Matches[1]
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cne "v$version") {
+            throw 'The tag must match the project version.'
           }
+          "commit=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
           "VERSION=$version" >> $env:GITHUB_ENV
       - run: dotnet build -c Release -p:DockWMMsi=true
       - run: dotnet test -c Release --no-build
@@ -76,19 +111,37 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: sign
+    needs: [build, sign]
+    if: >-
+      !cancelled() && github.repository == 'benjamindufourdargos/dockwm' &&
+      needs.build.result == 'success' && needs.build.outputs.tag != '' &&
+      ((vars.SIGNPATH_ENABLED == 'true' && needs.sign.result == 'success') ||
+       ((vars.SIGNPATH_ENABLED == '' || vars.SIGNPATH_ENABLED == 'false') && needs.sign.result == 'skipped'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: signed-msi
-      - name: Publish the approved release
+          name: ${{ needs.sign.result == 'success' && 'signed-msi' || 'unsigned-msi' }}
+      - name: Publish the tagged installer and checksum
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+          SIGNED: ${{ needs.sign.result == 'success' }}
+          NOTES: ${{ inputs.release_notes }}
         run: |
-          sha256sum --check DockWM-Setup-x64.msi.sha256
-          gh release create "$GITHUB_REF_NAME" DockWM-Setup-x64.msi DockWM-Setup-x64.msi.sha256 \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "DockWM $GITHUB_REF_NAME" \
-            --notes "Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). [Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/code-signing.md)"
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" = "$COMMIT"
+          msi=DockWM-Setup-x64.msi
+          if [[ "$SIGNED" == true ]]; then
+            sha256sum --check "$msi.sha256"
+            notice="Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). [Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/$COMMIT/docs/code-signing.md)"
+          else
+            sha256sum "$msi" > "$msi.sha256"
+            notice="This installer is unsigned. Windows may show an unknown publisher warning."
+          fi
+          printf '%s\n\n%s\n' "$NOTES" "$notice" > notes.md
+          gh release create "$TAG" "$msi" "$msi.sha256" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes --title "DockWM $TAG" --notes-file notes.md

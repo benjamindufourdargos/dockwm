@@ -43,10 +43,12 @@ Local validation checks the manifests. The release asset must be publicly downlo
 
 ## GitHub Actions and SignPath
 
-The [Windows workflow](../.github/workflows/windows.yml) tests and packages pull requests targeting main, version tags and manual runs. Pushing main and a release tag together triggers only the tag build. The unsigned installer is a temporary build artifact. Only a tag push in the original repository can trigger signing and publishing.
+The [Windows workflow](../.github/workflows/windows.yml) tests and packages pull requests targeting main, version tags and manual runs. Pushing main and a release tag together triggers only the tag build. In the original repository, pushing a tag matching the project version publishes a stable release with the MSI and its SHA-256 checksum. With `SIGNPATH_ENABLED` unset or set to `false`, the release is explicitly marked unsigned.
+
+To publish an existing tag that has no release while signing is disabled, open **Actions → Windows MSI → Run workflow** on **main**. Enter the exact tag in `release_tag` and optionally add `release_notes`. The workflow builds the tagged source and verifies its commit again before publication. Leave the tag field empty for a build without publication. Pull requests never publish.
 
 After acceptance, connect the SignPath GitHub App to this repository. Create a submitter with no approval rights. Configure a signing policy that requires manual approval and verifies the repository, workflow and version tag. Use [signpath.xml](signpath.xml) as the default artifact configuration. Check the three paths against the SignPath artifact preview and confirm the certificate subject before enabling production signing.
 
-Store the submitter token in the Actions secret `SIGNPATH_API_TOKEN`. Set repository variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_POLICY_SLUG`. Set `SIGNPATH_ENABLED` to `true` only after configuration and review. Leave it unset to build without publishing.
+Store the submitter token in the Actions secret `SIGNPATH_API_TOKEN`. Set repository variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_POLICY_SLUG`. Set `SIGNPATH_ENABLED` to `true` only after configuration and review. This disables manual publication and requires a successful signing job for each release.
 
 Push a new tag such as `v0.1.2` on a reviewed commit. Review the request in SignPath within two hours. Failed or missing approval blocks publication. Regenerate WinGet manifests from the final signed installer before any catalog submission.
