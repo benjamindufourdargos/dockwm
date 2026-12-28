@@ -22,7 +22,7 @@ internal sealed partial class Program
     };
     HashSet<nint>? demo;
     nint moving, surface;
-    Rectangle initial, shown;
+    Rectangle initial;
 
     [STAThread]
     static int Main(string[] args)
@@ -90,6 +90,7 @@ internal sealed partial class Program
             menu.Items.Add(new System.Windows.Forms.ToolStripLabel(title));
             menu.Items.Add("View on GitHub",null,(_,_)=>OpenRepository());
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+            ConfigureScreens(menu,smoke || testShare);
             ConfigurePresentation(menu);
             using var icon=new System.Drawing.Icon(typeof(Program).Assembly.GetManifestResourceStream("DockWM.ico")!,System.Windows.Forms.SystemInformation.SmallIconSize);
             using var tray = new System.Windows.Forms.NotifyIcon
@@ -148,11 +149,17 @@ internal sealed partial class Program
 
     void Render(Rectangle r)
     {
-        if(r==shown)return;
-        shown=r;
-        if(r.IsEmpty){overlay.Hide();return;}
+        if(r.IsEmpty)
+        {
+            if(overlay.IsVisible)overlay.Hide();
+            return;
+        }
         if(!overlay.IsVisible)overlay.Show();
-        SetWindowPos(surface,-1,r.X,r.Y,r.Width,r.Height,0x10);
+        // WPF can rescale the first move during WM_DPICHANGED. The planned
+        // bounds are already in physical pixels, so verify the actual HWND.
+        if(Bounds(surface)==r)return;
+        if(SetWindowPos(surface,-1,r.X,r.Y,r.Width,r.Height,0x10) && Bounds(surface)!=r)
+            SetWindowPos(surface,-1,r.X,r.Y,r.Width,r.Height,0x10);
     }
 
     void Stop(){timer.Stop();moving=0;Render(default);}

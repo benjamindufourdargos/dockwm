@@ -37,7 +37,7 @@ If you installed 0.1.0, quit DockWM and run the latest MSI once to enable update
 DockWM downloads new stable releases in the background and verifies the MSI against the SHA-256 digest from GitHub. Choose an action in the Windows notification or use the tray menu. Ignoring the notification leaves DockWM running and you will get a reminder at the next daily check.
 
 - **Update on exit** queues the update for **Quit DockWM**, sign-out, shutdown or restart. Uncheck the option in the tray menu to cancel. DockWM stays closed after a manual quit.
-- **Update now** closes DockWM, installs the update and reopens it immediately. Your applications stay open, but the dock layout is lost.
+- **Update now** closes DockWM, installs the update and reopens it immediately. Your applications stay open. DockWM can recognize some arrangements again when it starts.
 
 Windows can interrupt the installer during shutdown. In that case DockWM retries the approved update on its next launch before managing windows. Updates use Windows PowerShell and Windows Installer. Source builds and the startup script do not check for updates.
 
@@ -88,20 +88,34 @@ DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab 
 | Reorder tabs | Drag a tab along its strip. Press Esc or release outside the strip to cancel. |
 | Detach a window | Drag its native title bar without Shift. |
 
-DockWM uses one layout on one monitor. Your first drop picks the monitor. Floating windows can overlap the layout without becoming drop targets. To switch monitors, detach or close all docked windows, then start a new layout on the other screen.
+## Multiple displays
+
+Each extended display has its own layout. Shift-drag a window to another display to dock it under the pointer. Drag normally to leave it floating. Only the neighbors in the original pane's layout reclaim its space. Mirrored displays share a single desktop surface.
+
+When Windows disconnects a display, DockWM keeps its layout in memory and lets Windows relocate its apps. Close a window or drag it elsewhere to remove it from that sleeping layout. Reconnecting the same display during the session restores the remaining panes when possible. A change of connector or driver can change the display identity. Turning off a monitor only suspends its dock if Windows reports it disconnected.
+
+DockWM adjusts pane proportions to the current work area, including after a resolution or orientation change. After a display change, wake or laptop lid reopening, DockWM checks docked windows for about four seconds. This lets it correct gaps if Windows moves a window again after restoring it. Checks wait for an ongoing drag to finish. If an app keeps refusing the layout, DockWM tries to return the windows to their previous positions and releases that layout.
+
+## Detect existing layouts
+
+By default, DockWM checks each display at startup and newly connected displays without a remembered layout. It recognizes complete rectangular splits, including nested splits, or a single half-screen window with the other half vacant. Detection leaves window positions unchanged. Shared edges must match within two physical pixels. At the outer edges of the work area, DockWM accepts gaps up to 12 pixels at 100% scaling, adjusted for each display's DPI. Identical frames in a recognized pane become tabs with the frontmost window selected. The previous tab order cannot be recovered reliably.
+
+Minimized, maximized, topmost and tool windows are excluded. Floating windows can overlap a layout without becoming drop targets. Ambiguous arrangements may be skipped. A single full-screen window is left alone.
+
+Right-click the tray icon and uncheck **Detect existing layout at startup** to disable automatic detection. Use **Detect existing layout now** after your apps have opened to scan displays without an active dock. Only the preference is saved. Quitting discards all layouts, including sleeping ones.
 
 ## Present one pane in Teams
 
 ![An editor stays on the left of the desktop. The audience sees only the dashboard from the tabbed pane on the right.](docs/presentation.svg)
 
 1. Dock the apps you want to show as tabs in one pane.
-2. Right-click the DockWM icon in the Windows notification area. Choose **Present a pane** and select the pane by its app names.
+2. Right-click the DockWM icon in the Windows notification area. Choose **Present a pane** and select the display, then the pane by its app names.
 3. DockWM opens the presentation at the bottom edge of the screen with the controls hidden. It requests focus once so the window is recent when you open the sharing picker.
 4. In Teams, select **Share → Window → DockWM – Presentation**. The window is ready to share without any extra steps.
 
 Point directly at the original app. DockWM includes its pointer in the shared image. In the background, the shared window contains only the video at the source resolution.
 
-Switch tabs to change what the audience sees. To show a different pane, choose **Present a pane** again. Teams keeps sharing the same window.
+Disconnecting the source display pauses the presentation. After reconnecting, check the selected tab and press **Space** with the preview focused to resume. Switch tabs to change what the audience sees. To show a different pane, choose **Present a pane** again. Teams keeps sharing the same window.
 
 > [!IMPORTANT]
 > Every tab you activate in the selected pane becomes visible to the audience. Before opening sensitive content, press **Space** while the presentation window has focus to pause. Press **Space** again to resume.
@@ -140,7 +154,7 @@ dotnet test
 The [unit tests](tests/DockWM.Core.Tests/) exercise the layout engine. Two additional checks open temporary windows on an interactive Windows desktop.
 
 ```powershell
-# Docking, linked resizing, tab order and window closure
+# Docking, layout detection, resizing, tabs and simulated reconnect when multiple displays are available
 dotnet run --project src/DockWM.App -- --smoke
 
 # Local capture, tab switching, full occlusion, resizing and pause

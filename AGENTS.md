@@ -29,6 +29,6 @@ Travailler depuis la racine du dépôt avec le SDK .NET 10. Discuter avec l’ut
 
 - Réorganisation dans la même barre par glisser sans Maj. Conserver la sélection et la disposition. Lâcher ailleurs annule. Tester avec dotnet test et --smoke.
 L’onglet suit la souris en temps réel, sans repère de dépôt. La molette ne change pas la sélection.
-- Démarrage Windows désinstallé sur demande. Lancer avec dotnet run --project src/DockWM.App dans une console visible, arrêt Ctrl+C. Ne réinstaller que sur demande.
+- Démarrage Windows désinstallé sur demande. Après chaque modification de DockWM, relancer la version locale testée avant de rendre la main avec dotnet run -c Release --no-build --project src/DockWM.App dans une console visible, puis vérifier le chemin du processus actif. Arrêt par Ctrl+C. Ne réinstaller que sur demande.
 La présentation suit un panneau par identifiant stable. Capter uniquement son onglet actif, jamais le bureau en secours. Vérifier avec --test-share sur les fenêtres dédiées. Le test de double capture reste local. Vérifier séparément le rendu dans Teams.
 Présentation : intercepter Réduire pour placer la sortie en arrière-plan à la résolution de la source. Ne pas minimiser la sortie. Vérifier la double capture en occultation totale et le redimensionnement avec --test-share.

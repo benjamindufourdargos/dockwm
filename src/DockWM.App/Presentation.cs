@@ -24,14 +24,20 @@ internal sealed partial class Program
             foreach(var old in choose.DropDownItems.Cast<Forms.ToolStripItem>().ToArray())old.Dispose();
             choose.DropDownItems.Clear();
             int number=0;
-            foreach(var pane in layout?.Leaves ?? Enumerable.Empty<Pane>())
+            foreach(var screen in docks.Screens)
             {
-                if(pane.Active==0)continue;
-                var id=pane.Id;
-                var names=string.Join(" · ",pane.Tabs.Select(AppName)).Replace("&","&&");
-                var entry=new Forms.ToolStripMenuItem($"{++number}. {names}"){Checked=presenter?.PanelId==id};
-                entry.Click+=(_,_)=>Present(id);
-                choose.DropDownItems.Add(entry);
+                if(docks[screen] is not {} tree)continue;
+                var group=new Forms.ToolStripMenuItem(screen.Name);
+                choose.DropDownItems.Add(group);
+                foreach(var pane in tree.Leaves)
+                {
+                    if(pane.Active==0)continue;
+                    var id=pane.Id;
+                    var names=string.Join(" · ",pane.Tabs.Select(AppName)).Replace("&","&&");
+                    var entry=new Forms.ToolStripMenuItem($"{++number}. {names}"){Checked=presenter?.PanelId==id};
+                    entry.Click+=(_,_)=>Present(id);
+                    group.DropDownItems.Add(entry);
+                }
             }
             if(number==0)choose.DropDownItems.Add("Hold Shift and drag a window to dock it first").Enabled=false;
         };
@@ -53,8 +59,10 @@ internal sealed partial class Program
         Place(a,Frame(b));
         one.Background=Brushes.Red;
         two.Background=Brushes.Blue;
-        layout=new Pane(Frame(a),[a,b],a);
-        var id=layout.Find(a)!.Id;
+        var screen=docks.At(full.Location)!;
+        var layout=new Pane(Frame(a),[a,b],a);
+        docks.Set(screen,layout);
+        var id=layout.Id;
         bool taskbar=false;
         Present(id,()=>taskbar);
         var output=presenter!;
@@ -139,7 +147,7 @@ internal sealed partial class Program
         if(!output.Behind || output.CaptionHeight!=0 || IsIconic(handle) || ClientSize(handle)!=before)return 88;
         if(!AtBottom() || GetForegroundWindow()==handle)return 107;
         Console.WriteLine($"Minimize intercepted, output {before.Width} x {before.Height}");
-        layout=layout.Select(b);
+        docks.Set(screen,layout.Select(b));
         if(!await WaitFor(b,0) || output.Handle!=handle)return 82;
         if(!await Receive(0))return 87;
         if(!output.Behind || IsIconic(handle) || !output.IsNativeSize())return 89;
@@ -182,11 +190,14 @@ internal sealed partial class Program
         await Task.Delay(250);
         if(output.Behind || Bounds(handle).Location!=restored.Location || GetForegroundWindow()==handle)return 103;
         Console.WriteLine("Restored preview stays in place after focus changes OK");
-        output.TogglePause();
-        if(output.Displayed!=0)return 83;
+        PauseMissingDisplay(docks.Screens);
+        if(output.Paused)return 111;
+        PauseMissingDisplay(docks.Screens.Where(s=>s!=screen).ToArray());
+        if(!output.Paused || output.Displayed!=0)return 83;
+        Console.WriteLine("Missing source display pauses capture OK");
         output.TogglePause();
         if(!await WaitFor(b,2))return 84;
-        layout=null;
+        docks.Set(screen,null);
         await Task.Delay(400);
         if(output.Displayed!=0)return 85;
         output.Caption.CloseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -199,7 +210,7 @@ internal sealed partial class Program
     {
         if(presenter==null)
         {
-            presenter=new Presentation(key=>layout?.Leaves.FirstOrDefault(p=>p.Id==key)?.Active ?? 0,
+            presenter=new Presentation(key=>docks.Active.SelectMany(t=>t.Leaves).FirstOrDefault(p=>p.Id==key)?.Active ?? 0,
                 overTaskbar??PointerOverTaskbar);
             presenter.Closed+=(_,_)=>presenter=null;
         }

@@ -4,7 +4,7 @@ DockWM has no accounts, analytics or crash reporting service. The maintainer and
 
 ## Window management and presentation
 
-DockWM uses Windows events, window handles, app names, titles and positions locally to arrange windows and display tabs. Layouts are kept in memory and disappear when you quit.
+DockWM uses Windows events, window handles, app names, titles and positions locally to arrange windows and display tabs. DockWM uses local display identifiers to match reconnected monitors. Layouts are kept in memory and disappear when you quit. The automatic detection preference is saved in your Windows user registry.
 
 When you start a presentation, Windows Graphics Capture mirrors the active window of the chosen pane into a local window. DockWM does not record or upload those frames. If you share that window in Teams or another meeting app, the meeting service handles the transmission under its own privacy policy. Switching tabs can reveal the next window to participants.
 

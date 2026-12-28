@@ -6,25 +6,28 @@ namespace DockWM.App;
 
 internal sealed partial class Program
 {
-    PanelNode? layout;
+    readonly MonitorDocks docks=new();
     readonly Dictionary<nint,TabStrip> bars=[];
     static readonly Size Minimum=new(160,90);
     bool resizing;
     Rectangle pending;
 
-    PanelNode? Group(nint h)=>layout?.Find(h)!=null ? layout : null;
+    PanelNode? Group(nint h)=>docks.Group(h);
     void OnDestroyed(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
     {
         if(obj!=0 || child!=0)return;
-        if(Group(h)==null)return;
+        if(!docks.Contains(h))return;
         if(h==moving)Stop();
         Detach(h);
     }
 
     void OnFocus(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
     {
-        if(h!=0 && h==GetForegroundWindow() && Group(h)?.Find(h)?.HasTabs==true)
-            SelectTab(h,false);
+        if(h==0 || h!=GetForegroundWindow() || (displayDelay.IsEnabled && checksRemaining==3))return;
+        if(Group(h)?.Find(h) is not {} pane)return;
+        if(pane.HasTabs)SelectTab(h,false);
+        else if(!IsIconic(h) && !IsZoomed(h) && h!=moving && !WindowFit.Close(Frame(h),pane.Content))
+            Place(h,pane.Content);
     }
 
     void SelectTab(nint h,bool clicked)
@@ -33,7 +36,7 @@ internal sealed partial class Program
         if(root==null || !IsWindow(h))return;
         if(IsIconic(h))ShowWindow(h,9);
         var next=root.Find(h)!.Active==h ? root : root.Select(h);
-        if(next!=root)layout=next;
+        if(next!=root)docks.Replace(root,next);
         var pane=next.Find(h)!;
         if(!IsZoomed(h))Place(h,pane.Content);
         if(clicked)
@@ -50,7 +53,7 @@ internal sealed partial class Program
         if(root==null)return;
         var next=root.MoveTab(h,destination);
         if(ReferenceEquals(root,next))return;
-        layout=next;
+        docks.Replace(root,next);
         // The strip moves its own controls during capture. Keep native focus unchanged.
     }
 
@@ -74,7 +77,7 @@ internal sealed partial class Program
     void RefreshBarsOnce()
     {
         var keep=new HashSet<nint>();
-        foreach(var pane in (layout?.Leaves ?? Enumerable.Empty<Pane>()).Where(p=>p.HasTabs).ToArray())
+        foreach(var pane in docks.Active.SelectMany(t=>t.Leaves).Where(p=>p.HasTabs).ToArray())
         {
             var key=pane.Tabs.FirstOrDefault(bars.ContainsKey,pane.Tabs[0]);
             keep.Add(key);
@@ -110,7 +113,15 @@ internal sealed partial class Program
                 var wanted=pane.Content;
                 if(!touched.Contains(h) && previous?.Find(h)?.Content==wanted)continue;
                 touched.Add(h);
+                var originalDpi=GetDpiForWindow(h);
                 if(IsZoomed(h) || !Place(h,wanted))return null;
+                // WM_DPICHANGED may resize the window again and change the
+                // invisible margins. Correct once before inferring a minimum.
+                if(originalDpi!=GetDpiForWindow(h))
+                {
+                    FlushFrame();
+                    if(!Place(h,wanted))return null;
+                }
                 var actual=Frame(h);
                 if(WindowFit.Close(actual,wanted))continue;
                 // DWM may still report the preceding frame immediately after SetWindowPos.
@@ -146,17 +157,17 @@ internal sealed partial class Program
 
     void Detach(nint a)
     {
-        var old=Group(a);
-        if(old==null)return;
-        layout=ScreenDock.Remove(old,a);
-        if(layout!=null)Apply(layout);
+        if(!docks.Contains(a))return;
+        if(docks.Remove(a) is {} remaining)Apply(remaining);
         RefreshBars();
     }
 
     bool Dock(nint a,Point point,Rectangle expected)
     {
         if(!IsWindow(a) || expected.IsEmpty)return false;
-        var next=ScreenDock.Plan(layout,WorkArea(point),a,point);
+        if(docks.At(point) is not {} screen || docks.Contains(a))return false;
+        var layout=docks[screen];
+        var next=ScreenDock.Plan(layout,screen.Work,a,point);
         if(next==null || next.Find(a)!.Area!=expected)return false;
         var before=Frame(a);
         next=FitAndPlace(next,layout);
@@ -167,7 +178,7 @@ internal sealed partial class Program
             Console.WriteLine("Docking canceled. The window rejected the requested size or position.");
             return false;
         }
-        layout=next;
+        docks.Set(screen,next);
         RefreshBars();
         return true;
     }
@@ -182,9 +193,17 @@ internal sealed partial class Program
             Apply(root,final ? 0 : a);
             return;
         }
-        layout=next;
+        docks.Replace(root,next);
         RefreshBars();
     }
+    bool IsResize(nint h,Rectangle current)
+    {
+        if(current.Size==initial.Size || Group(h) is not {} root)return false;
+        // A title-bar drag onto a different DPI can change both dimensions.
+        return !GetCursorPos(out var cursor) || docks.At(cursor) is not {} target ||
+            target.Work==root.Area || current.Width==initial.Width || current.Height==initial.Height;
+    }
+
     void Update()
     {
         if(!Down(1)){timer.Stop();Render(default);return;}
@@ -192,13 +211,20 @@ internal sealed partial class Program
         var current=Bounds(moving);
         pending=Rectangle.Empty;
         if(current.IsEmpty){Stop();return;}
-        if(current.Size!=initial.Size && Group(moving)!=null)resizing=true;
+        if(IsResize(moving,current))resizing=true;
         if(resizing){Render(default);Sync(moving,false);return;}
-        if(current.Size!=initial.Size){initial=current;Render(default);return;}
+        if(current.Size!=initial.Size && WorkArea(initial.Location)==WorkArea(p))
+        {
+            Detach(moving);
+            initial=current;
+            Render(default);
+            return;
+        }
         if(current.Location==initial.Location){Render(default);return;}
         Detach(moving);
         if(!Down(16)){Render(default);return;}
-        var next=ScreenDock.Plan(layout,WorkArea(p),moving,p);
+        if(docks.At(p) is not {} screen){Render(default);return;}
+        var next=ScreenDock.Plan(docks[screen],screen.Work,moving,p);
         pending=next?.Find(moving)?.Area ?? Rectangle.Empty;
         Render(pending);
     }
@@ -210,7 +236,8 @@ internal sealed partial class Program
         Stop();
         var current=Bounds(a);
         if(current.IsEmpty)return;
-        if(resizing || (current.Size!=initial.Size && Group(a)!=null))
+        if(current!=initial && Group(a)==null && docks.Contains(a))Detach(a);
+        if(resizing || IsResize(a,current))
         {
             Sync(a,true);
             return;
@@ -229,13 +256,59 @@ internal sealed partial class Program
     int Smoke(nint a,nint b,nint c,nint d)
     {
         var area=WorkArea(Frame(b).Location);
+        var screen=docks.At(area.Location)!;
         var beforeB=Frame(b);
         static Point Center(Rectangle r)=>new(r.Left+r.Width/2,r.Top+r.Height/2);
         var origin=Frame(a);
-        var small=new Rectangle(area.Left+120,area.Top+110,150,80);
+        Console.WriteLine($"Detected {docks.Screens.Length} display(s)");
+        foreach(var other in docks.Screens.Where(s=>s!=screen))
+        {
+            foreach(var target in new[]{screen,other,screen,other,screen})
+            {
+                var work=target.Work;
+                var point=new Point(work.Left+5,work.Top+work.Height/2);
+                var expected=DockPreview.Compute(work,point,true)!.Value.Bounds;
+                Render(expected);
+                var immediate=Bounds(surface);
+                app.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ContextIdle);
+                var settled=Bounds(surface);
+                if(immediate!=expected || settled!=expected || !overlay.IsVisible)
+                {
+                    Console.WriteLine($"{target.Name} {target.Dpi} DPI: expected {expected}, immediate {immediate}, settled {settled}");
+                    return 64;
+                }
+            }
+            Render(default);
+            Console.WriteLine($"Preview round trips at {screen.Dpi} and {other.Dpi} DPI OK");
+            if(!Dock(a,Center(area),area) || !Dock(b,Center(other.Work),other.Work))return 58;
+            if(Group(a)==Group(b) || Frame(a)!=area || !WindowFit.Close(Frame(b),other.Work))return 59;
+            var all=docks.Screens;
+            docks.Reconcile([screen],Restore);
+            if(Group(b)!=null || !docks.Contains(b))return 60;
+            Place(b,beforeB);
+            docks.Reconcile(all,Restore);
+            if(Group(b)==null || !WindowFit.Close(Frame(b),other.Work))return 61;
+            var id=Group(b)!.Find(b)!.Id;
+            var inset=Rectangle.Inflate(other.Work,-10,-8);
+            if(!Place(b,inset) || Frame(b)!=inset)return 65;
+            ReconcileDisplays(all,false);
+            if(Frame(b)!=other.Work || Group(b)?.Find(b)?.Id!=id || Frame(a)!=area)return 66;
+            Console.WriteLine("Late Windows inset after reconnect repaired without losing the pane OK");
+            Detach(a);
+            Detach(b);
+            Place(a,origin);
+            if(FitAndPlace(new Pane(beforeB,[b],b),null)==null)
+            {
+                Console.WriteLine($"Return across displays expected {beforeB}, got {Frame(b)}");
+                return 63;
+            }
+            Console.WriteLine("Independent displays and simulated reconnect OK");
+        }
+        // The native minimum caption width scales with the monitor DPI.
+        var small=new Rectangle(area.Left+120,area.Top+110,150*(int)screen.Dpi/96,80*(int)screen.Dpi/96);
         var tiny=FitAndPlace(new Pane(small,[a],a),null);
         if(tiny==null || !WindowFit.Close(Frame(a),small))return 36;
-        Console.WriteLine("Small pane 150 × 80 OK");
+        Console.WriteLine($"Small pane {small.Width} × {small.Height} at {screen.Dpi} DPI OK");
         Place(a,origin);
         var sample=(System.Windows.Window)System.Windows.Interop.HwndSource.FromHwnd(a)!.RootVisual;
         var scale=System.Windows.Media.VisualTreeHelper.GetDpi(sample).DpiScaleX;
@@ -243,7 +316,7 @@ internal sealed partial class Program
         var leftPoint=new Point(area.Left+5,area.Top+area.Height/2);
         var half=DockPreview.Compute(area,leftPoint,true)!.Value.Bounds;
         if(!Dock(a,leftPoint,half))return 34;
-        if(Frame(a).Width<=half.Width || Frame(a)!=layout!.Find(a)!.Content)return 35;
+        if(Frame(a).Width<=half.Width || Frame(a)!=Group(a)!.Find(a)!.Content)return 35;
         Console.WriteLine($"WPF minimum size: {half.Width} requested, {Frame(a).Width} accepted");
         sample.MinWidth=0;
         Detach(a);
@@ -253,13 +326,17 @@ internal sealed partial class Program
             new(area.Left+5,area.Top+area.Height/2),new(area.Right-5,area.Top+area.Height/2),
             new(area.Left+area.Width/2,area.Top+5),new(area.Left+area.Width/2,area.Bottom-5)})
         {
-            if(layout!=null)return 3;
+            if(docks.Active.Any())return 3;
             var preview=DockPreview.Compute(area,p,true)!.Value;
             Render(preview.Bounds);
             if(!overlay.IsVisible || Bounds(surface)!=preview.Bounds)return 4;
             Stop();
             var pair=DockPair.Split(area,preview);
-            if(!Dock(a,p,pair.Active) || Frame(b)!=beforeB)return 5;
+            if(!Dock(a,p,pair.Active) || Frame(b)!=beforeB)
+            {
+                Console.WriteLine($"Expected unchanged {beforeB}, got {Frame(b)}");
+                return 5;
+            }
             if(!Dock(b,Center(pair.Other),pair.Other))return 32;
             var changed=pair.Active;
             if(pair.Side==DockZone.Left)changed.Width+=18;
@@ -276,13 +353,14 @@ internal sealed partial class Program
             if(Frame(a)!=pair.Active || Frame(b)!=pair.Other)return 10;
             Place(a,origin);
             Detach(a);
-            if(Frame(b)!=area || layout?.Find(b)==null)return 8;
+            if(Frame(b)!=area || Group(b)?.Find(b)==null)return 8;
             Detach(b);
             Place(b,beforeB);
             Console.WriteLine($"{preview.Zone} OK");
         }
-        layout=new Pane(area,[a],a).Insert(c,a,DockZone.Right).Insert(b,a,DockZone.Right);
-        Apply(layout);
+        var columns=new Pane(area,[a],a).Insert(c,a,DockZone.Right).Insert(b,a,DockZone.Right);
+        docks.Set(screen,columns);
+        Apply(columns);
         var fixedPane=Frame(a);
         var third=Frame(c);
         third.X-=30;
@@ -292,7 +370,7 @@ internal sealed partial class Program
         Sync(c,true);
         if(Frame(a)!=fixedPane || Frame(b).Left!=fixedPane.Right || Frame(b).Right!=third.Left || Frame(c)!=third)return 38;
         Console.WriteLine("Independent column dividers OK");
-        layout=null;
+        docks.Set(screen,null);
         Place(a,origin);
         Place(b,beforeB);
         // A third tab must have a layout immediately, without mouse input or a test-side UpdateLayout.
@@ -409,15 +487,21 @@ internal sealed partial class Program
             if(actual.Location!=expected.Area.Location || actual.Width!=expected.Area.Width || actual.Height<=0)return 22;
         }
         Console.WriteLine("Two independent tab groups and tab strip positions OK");
+        docks.Set(screen,null);
+        RefreshBars();
+        Detect([screen]);
+        if(Group(a)?.Find(c)?.HasTabs!=true || Group(b)?.Find(d)?.HasTabs!=true ||
+           Frame(a)!=left || Frame(b)!=right)return 62;
+        Console.WriteLine("Detected existing stacks without moving windows OK");
         CloseSample(d);
         if(bars.Count!=1 || Frame(b)!=right)return 23;
         CloseSample(c);
         if(bars.Count!=0 || Frame(a)!=left)return 24;
         demo!.Clear();
         CloseSample(a);
-        if(Frame(b)!=area || layout?.Find(b)==null)return 12;
+        if(Frame(b)!=area || Group(b)?.Find(b)==null)return 12;
         CloseSample(b);
-        if(layout!=null)return 33;
+        if(docks.Active.Any())return 33;
         Console.WriteLine("Window closure OK");
         return 0;
     }

@@ -3,7 +3,7 @@ using System.Drawing;
 
 namespace DockWM.App;
 
-internal static class Native
+internal static partial class Native
 {
     const string User = "user32.dll";
     internal delegate void EventProc(nint hook, uint type, nint hwnd, int obj, int child, uint thread, uint time);
@@ -32,7 +32,7 @@ internal static class Native
     [DllImport(User)] static extern short GetAsyncKeyState(int key);
     [DllImport(User)] static extern bool GetWindowRect(nint h,out Rect r);
     [DllImport(User)] internal static extern bool IsIconic(nint h);
-    [DllImport(User)] static extern bool IsWindowVisible(nint h);
+    [DllImport(User)] internal static extern bool IsWindowVisible(nint h);
     [DllImport(User, EntryPoint="GetWindowLongW")] internal static extern int Style(nint h,int index);
     [DllImport(User, EntryPoint="SetWindowLongW")] internal static extern int SetStyle(nint h,int index,int style);
     [DllImport(User)] internal static extern bool SetWindowPos(nint h,nint order,int x,int y,int w,int height,uint flags);
