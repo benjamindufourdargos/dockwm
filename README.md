@@ -86,7 +86,11 @@ DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab 
 | Resize neighboring panes | Drag a shared edge without Shift. |
 | Show tabs | Hold **Shift** anywhere in the top 120 pixels of a stacked pane, or hover briefly over its top edge. Tabs overlay the window and hide when you move away. The window keeps its full height. |
 | Reorder tabs | Drag a tab along its strip. Press Esc or release outside the strip to cancel. |
+| Move a whole stack | Hold Shift to reveal the six-dot grip on the left of the tab strip. Drag the grip to a pane or another display. Release the mouse button first. |
+| Merge stacks | Drop the grip in the center of another pane. The incoming tabs follow the existing tabs in their original order. The incoming selection stays active. |
 | Detach a window | Drag its native title bar without Shift. |
+
+As soon as you drag the grip, the stack floats under the pointer and neighboring panes reclaim its space. The blue rectangle uses the expanded panes, just as when docking a single window. You can drop anywhere in the new layout, including the space the stack just left. Press Esc or release Shift first to restore the previous layout. Dragging a native title bar still moves just one window.
 
 ## Multiple displays
 
@@ -116,6 +120,8 @@ Right-click the tray icon and uncheck **Detect existing layout at startup** to d
 Point directly at the original app. DockWM includes its pointer in the shared image. In the background, the shared window contains only the video at the source resolution.
 
 Disconnecting the source display pauses the presentation. After reconnecting, check the selected tab and press **Space** with the preview focused to resume. Switch tabs to change what the audience sees. To show a different pane, choose **Present a pane** again. Teams keeps sharing the same window.
+
+The presentation follows a stack when you move it using the grip. Merging either stack involved in a presentation pauses capture. Check the active tab and select the combined pane from **Present a pane** to resume.
 
 > [!IMPORTANT]
 > Every tab you activate in the selected pane becomes visible to the audience. Before opening sensitive content, press **Space** while the presentation window has focus to pause. Press **Space** again to resume.

@@ -62,7 +62,7 @@ internal sealed partial class Program
     {
         displayDelay.Stop();
         var screens=Displays();
-        if(screens.Length==0 || moving!=0){displayDelay.Start();return;}
+        if(screens.Length==0 || moving!=0 || bars.Values.Any(b=>b.MovingPane)){displayDelay.Start();return;}
         bool retry=--checksRemaining>0;
         ReconcileDisplays(screens,retry);
         if(retry)

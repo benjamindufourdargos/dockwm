@@ -15,6 +15,24 @@
             </DataTemplate.Triggers>
         </DataTemplate>
     </Window.Resources>
+    <DockPanel>
+    <Border x:Name="grip" DockPanel.Dock="Left" Width="24" Margin="4,1,0,3" CornerRadius="4" Visibility="Collapsed"
+            Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}"
+            Cursor="SizeAll" ToolTip="Hold Shift and drag to move all tabs" AutomationProperties.Name="Move all tabs">
+        <Path HorizontalAlignment="Center" VerticalAlignment="Center"
+              Fill="{Binding Foreground, ElementName=row}" Opacity="0.8" IsHitTestVisible="False">
+            <Path.Data>
+                <GeometryGroup>
+                    <EllipseGeometry Center="2,2" RadiusX="1.5" RadiusY="1.5"/>
+                    <EllipseGeometry Center="8,2" RadiusX="1.5" RadiusY="1.5"/>
+                    <EllipseGeometry Center="2,8" RadiusX="1.5" RadiusY="1.5"/>
+                    <EllipseGeometry Center="8,8" RadiusX="1.5" RadiusY="1.5"/>
+                    <EllipseGeometry Center="2,14" RadiusX="1.5" RadiusY="1.5"/>
+                    <EllipseGeometry Center="8,14" RadiusX="1.5" RadiusY="1.5"/>
+                </GeometryGroup>
+            </Path.Data>
+        </Path>
+    </Border>
     <TabControl x:Name="row" TabStripPlacement="Bottom" Margin="5,0,5,2" KeyboardNavigation.TabNavigation="Local">
         <!-- Keep the standard WPF tab measurements on one line, even in narrow panes. -->
         <TabControl.Template>
@@ -41,4 +59,5 @@
             </ControlTemplate>
         </TabControl.Template>
     </TabControl>
+    </DockPanel>
 </Window>

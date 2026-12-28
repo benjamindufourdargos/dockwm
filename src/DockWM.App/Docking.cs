@@ -23,7 +23,8 @@ internal sealed partial class Program
 
     void OnFocus(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
     {
-        if(h==0 || h!=GetForegroundWindow() || (displayDelay.IsEnabled && checksRemaining==3))return;
+        if(h==0 || h!=GetForegroundWindow() || (displayDelay.IsEnabled && checksRemaining==3) ||
+           bars.Values.Any(b=>b.MovingPane))return;
         if(Group(h)?.Find(h) is not {} pane)return;
         if(pane.HasTabs)SelectTab(h,false);
         else if(!IsIconic(h) && !IsZoomed(h) && h!=moving && !WindowFit.Close(Frame(h),pane.Content))
@@ -57,6 +58,56 @@ internal sealed partial class Program
         // The strip moves its own controls during capture. Keep native focus unchanged.
     }
 
+    PaneMove? floating;
+
+    void MovePane(nint h,Point? cursor,bool finish)
+    {
+        if(!finish && cursor is {} hover)
+        {
+            if(floating==null)
+            {
+                floating=PaneMove.Begin(docks,h);
+                if(floating?.Remaining is {} rest)
+                {
+                    Apply(rest);
+                    foreach(var pane in rest.Leaves.Where(p=>p.HasTabs))
+                    {
+                        var key=pane.Tabs.FirstOrDefault(bars.ContainsKey);
+                        if(bars.TryGetValue(key,out var strip))strip.ShowPane(pane);
+                    }
+                }
+            }
+            Render(floating?.Plan(docks,hover)?.Preview ?? default);
+            return;
+        }
+
+        Render(default);
+        var drag=floating;
+        floating=null;
+        if(drag==null)return;
+        if(cursor is not {} point || drag.Plan(docks,point) is not {} plan)
+        {
+            if(docks[drag.Source] is {} current)FitAndPlace(current,null);
+            RefreshBars();
+            return;
+        }
+        var destination=FitAndPlace(plan.Destination,plan.Previous);
+        if(destination==null)
+        {
+            FitAndPlace(drag.Original,null);
+            if(drag.Source!=plan.Target && plan.Previous!=null)FitAndPlace(plan.Previous,null);
+            RefreshBars();
+            Console.WriteLine("Stack move canceled. A window refused its new position or size.");
+            return;
+        }
+        var moved=destination.Find(h)!;
+        if(moved.Id!=drag.Stack.Id && presenter is {Paused:false} output &&
+            (output.PanelId==drag.Stack.Id || output.PanelId==moved.Id))output.TogglePause();
+        if(drag.Source!=plan.Target)docks.Set(drag.Source,drag.Remaining);
+        docks.Set(plan.Target,destination);
+        SelectTab(moved.Active,true);
+    }
+
     bool refreshing, refreshRequested;
     void RefreshBars()
     {
@@ -82,7 +133,7 @@ internal sealed partial class Program
             var key=pane.Tabs.FirstOrDefault(bars.ContainsKey,pane.Tabs[0]);
             keep.Add(key);
             if(!bars.TryGetValue(key,out var strip))
-                bars[key]=strip=new TabStrip(h=>SelectTab(h,true),MoveTab);
+                bars[key]=strip=new TabStrip(h=>SelectTab(h,true),MoveTab,MovePane);
             if(IsZoomed(pane.Active) || IsIconic(pane.Active)){strip.Suspend();continue;}
             // Inactive tabs stay behind the active window. No process is hidden or suspended.
             foreach(var h in pane.Tabs)
@@ -487,6 +538,92 @@ internal sealed partial class Program
             if(actual.Location!=expected.Area.Location || actual.Width!=expected.Area.Width || actual.Height<=0)return 22;
         }
         Console.WriteLine("Two independent tab groups and tab strip positions OK");
+        var saved=Group(a)!;
+        var gripBar=bars[a];
+        var overGrip=new Point(left.Left+10,left.Top+5);
+        gripBar.UpdateHover(overGrip,false,now);
+        if(gripBar.grip.IsVisible)return 75;
+        gripBar.UpdateHover(overGrip,false,now,shift:true);
+        gripBar.UpdateLayout();
+        if(!gripBar.grip.IsVisible || gripBar.grip.ActualWidth<=0)return 67;
+        var gripCenter=gripBar.grip.TranslatePoint(new System.Windows.Point(
+            gripBar.grip.ActualWidth/2,gripBar.grip.ActualHeight/2),gripBar);
+        if(gripBar.InputHitTest(gripCenter)!=gripBar.grip)
+        {
+            Console.WriteLine($"Grip hit test returned {gripBar.InputHitTest(gripCenter)}");
+            return 76;
+        }
+        void PressGrip()
+        {
+            gripBar.grip.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice,Environment.TickCount,System.Windows.Input.MouseButton.Left)
+                { RoutedEvent=System.Windows.UIElement.PreviewMouseLeftButtonDownEvent });
+        }
+        void SendGrip(Point location,bool up)
+        {
+            var hwnd=new System.Windows.Interop.WindowInteropHelper(gripBar).Handle;
+            var origin=Bounds(hwnd).Location;
+            var packed=((location.Y-origin.Y)<<16) | ((location.X-origin.X)&0xffff);
+            SendMessageW(hwnd,up ? 0x202 : 0x200,up ? 4 : 5,packed);
+        }
+        PressGrip();
+        if(!gripBar.IsMouseCaptured)return 68;
+        SendGrip(overGrip,true);
+        if(floating!=null || Frame(a)!=left || Frame(b)!=right || Group(a)!=saved)return 84;
+        PressGrip();
+        SendGrip(Center(area),false);
+        if(Bounds(surface)!=area || Frame(a)==left || Frame(a)!=Frame(c) || Frame(b)!=area || Frame(d)!=area)return 69;
+        gripBar.UpdateHover(overGrip,true,now,shift:false);
+        if(overlay.IsVisible || Group(a)!=saved || gripBar.IsMouseCaptured || Frame(a)!=left || Frame(c)!=left || Frame(b)!=right || Frame(d)!=right)return 70;
+        gripBar.UpdateHover(overGrip,false,now,shift:true);
+        PressGrip();
+        var oldSpace=new Point(left.Left+5,Center(left).Y);
+        SendGrip(oldSpace,false);
+        var stackPreview=DockPreview.Compute(area,oldSpace,true)!.Value.Bounds;
+        if(Bounds(surface)!=stackPreview || Frame(b)!=area)return 85;
+        SendGrip(oldSpace,true);
+        if(Frame(a)!=stackPreview || Frame(c)!=stackPreview || Frame(b).Left!=stackPreview.Right || Frame(d)!=Frame(b))return 86;
+        foreach(var other in docks.Screens.Where(s=>s!=screen))
+        {
+            PressGrip();
+            SendGrip(Center(other.Work),false);
+            if(Frame(b)!=area || Frame(d)!=area)return 83;
+            SendGrip(Center(other.Work),true);
+            if(Frame(a)!=other.Work || Frame(c)!=Frame(a) || Frame(b)!=area ||
+               Group(c)!.Find(c)!.Id!=saved.Find(a)!.Id)return 71;
+            gripBar.UpdateHover(Center(other.Work),false,now,shift:true);
+            gripBar.UpdateLayout();
+            PressGrip();
+            if(!gripBar.IsMouseCaptured)return 77;
+            SendGrip(Center(area),false);
+            if(!overlay.IsVisible || Bounds(surface)!=area)return 78;
+            SendGrip(Center(area),true);
+            if(docks[other]!=null)return 72;
+            break;
+        }
+        if(bars.Count==1)
+        {
+            if(!Group(a)!.Find(a)!.Tabs.SequenceEqual(new nint[]{b,d,a,c}))return 79;
+            if(FitAndPlace(saved,null)==null)return 80;
+            docks.Set(screen,saved);
+            RefreshBars();
+            gripBar=bars[a];
+            gripBar.UpdateHover(overGrip,false,now,shift:true);
+            gripBar.UpdateLayout();
+        }
+        PressGrip();
+        var topEdge=Center(area) with {Y=right.Top+2};
+        SendGrip(topEdge,false);
+        if(Bounds(surface)!=DockPreview.Compute(area,topEdge,true)!.Value.Bounds)return 81;
+        gripBar.ReleaseMouseCapture();
+        gripBar.UpdateHover(Center(area),true,now,shift:true);
+        if(!overlay.IsVisible || Bounds(surface)!=area || Frame(b)!=area || Frame(a)!=Frame(c))return 82;
+        gripBar.UpdateHover(Center(area),false,now,shift:true);
+        if(bars.Count!=1 || Group(a)!.Find(a)!.Active!=a ||
+           !Group(a)!.Find(a)!.Tabs.SequenceEqual(new nint[]{b,d,a,c}) ||
+           Frame(a)!=area || Frame(c)!=area || Frame(b)!=area || Frame(d)!=area)return 73;
+        Console.WriteLine("Stack floats, neighbors expand immediately, cancel restores frames, edge to center merges after capture loss OK");
+        if(FitAndPlace(saved,null)==null)return 74;
         docks.Set(screen,null);
         RefreshBars();
         Detect([screen]);

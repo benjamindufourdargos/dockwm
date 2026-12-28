@@ -36,11 +36,18 @@ internal sealed partial class TabStrip : Window
     nint pressed;
     Point start;
     bool dragging;
+    readonly Action<nint,System.Drawing.Point?,bool> movePane;
+    nint grabbed;
+    System.Drawing.Point anchor;
+    System.Drawing.Point? lastPointer;
+    internal bool MovingPane=>grabbed!=0;
 
-    public TabStrip(Action<nint> onSelect,Action<nint,int> onMove)
+    public TabStrip(Action<nint> onSelect,Action<nint,int> onMove,
+        Action<nint,System.Drawing.Point?,bool> onMovePane)
     {
         select=onSelect;
         move=onMove;
+        movePane=onMovePane;
         InitializeComponent();
         SetResourceReference(AccentBrushProperty,"AccentFillColorDefaultBrush");
         SetResourceReference(InactiveBrushProperty,"SolidBackgroundFillColorQuarternaryBrush");
@@ -48,31 +55,123 @@ internal sealed partial class TabStrip : Window
         row.SelectionChanged+=(_,_)=>{
             if(row.SelectedItem is TabItem { Tag: nint h } && active!=0 && h!=active && pressed==0)select(h);
         };
-        MouseMove+=(_,e)=>{if(pressed!=0)Track(e.GetPosition(row));};
-        MouseLeftButtonUp+=(_,e)=>{if(pressed!=0)EndGesture(e.GetPosition(row));};
-        LostMouseCapture+=(_,_)=>CancelGesture();
+        grip.PreviewMouseLeftButtonDown+=(_,e)=>{e.Handled=true;BeginPaneDrag(e.GetPosition(this));};
+        MouseMove+=(_,e)=>{
+            if(pressed!=0)Track(e.GetPosition(row));
+        };
+        MouseLeftButtonUp+=(_,e)=>{
+            if(pressed!=0)EndGesture(e.GetPosition(row));
+        };
+        LostMouseCapture+=(_,_)=>{if(!MovingPane)CancelGesture();};
         PreviewKeyDown+=(_,e)=>{if(e.Key==System.Windows.Input.Key.Escape)CancelGesture();};
-        Deactivated+=(_,_)=>CancelGesture();
+        Deactivated+=(_,_)=>{if(!MovingPane)CancelGesture();};
         handle=new WindowInteropHelper(this).EnsureHandle();
+        HwndSource.FromHwnd(handle)!.AddHook(GripMessage);
         SetStyle(handle,-20,Style(handle,-20)|0x80);
         var hover=new System.Windows.Threading.DispatcherTimer { Interval=TimeSpan.FromMilliseconds(50) };
         hover.Tick+=(_,_)=>{
+            if(MovingPane && Down(0x1b)){CancelGesture();return;}
             if(active==0 || !GetCursorPos(out var cursor))return;
             UpdateHover(cursor,Down(1),Environment.TickCount64,Down(0x10));
         };
-        Closed+=(_,_)=>hover.Stop();
+        Closed+=(_,_)=>{hover.Stop();CancelGesture();};
         hover.Start();
     }
 
     public void Suspend()
     {
+        CancelGesture();
         active=0;
         revealAt=0;
         Hide();
     }
 
+    // Use the physical coordinates and modifier state recorded for this
+    // mouse message. Async polling can see Shift released *after* mouse-up.
+    nint GripMessage(nint hwnd,int message,nint keys,nint position,ref bool handled)
+    {
+        const int MouseMove=0x200, ButtonUp=0x202, Shift=4;
+        if(grabbed==0 || message is not (MouseMove or ButtonUp))return 0;
+        handled=true;
+        var rect=Native.Bounds(handle);
+        var cursor=new System.Drawing.Point(rect.Left+(short)(long)position,
+            rect.Top+(short)((long)position>>16));
+        if((keys&Shift)==0)CancelGesture();
+        else if(message==ButtonUp)EndPaneDrag(cursor);
+        else TrackPane(cursor);
+        return 0;
+    }
+
+    void BeginPaneDrag(Point local)
+    {
+        CancelGesture();
+        if(active!=0 && grip.IsVisible && CaptureMouse())
+        {
+            grabbed=active;
+            var origin=Native.Bounds(handle).Location;
+            if(InputHitTest(local)!=grip)local=grip.TranslatePoint(new Point(grip.ActualWidth/2,grip.ActualHeight/2),this);
+            var pos=PointToScreen(local);
+            anchor=new((int)pos.X-origin.X,(int)pos.Y-origin.Y);
+            lastPointer=null;
+            ToolTipService.SetIsEnabled(grip,false);
+        }
+    }
+
+    void TrackPane(System.Drawing.Point cursor)
+    {
+        if(cursor==lastPointer)return;
+        bool first=lastPointer==null;
+        var floating=paneArea with {X=cursor.X-anchor.X,Y=cursor.Y-anchor.Y};
+        if(first)
+        {
+            var dpi=VisualTreeHelper.GetDpi(this);
+            if(Math.Abs(floating.X-paneArea.X)<SystemParameters.MinimumHorizontalDragDistance*dpi.DpiScaleX &&
+               Math.Abs(floating.Y-paneArea.Y)<SystemParameters.MinimumVerticalDragDistance*dpi.DpiScaleY)return;
+        }
+        lastPointer=cursor;
+        foreach(var item in items)
+        {
+            var h=(nint)item.Tag;
+            if(!IsIconic(h) && !IsZoomed(h))Place(h,floating);
+        }
+        SetWindowPos(handle,0,floating.Left,floating.Top,0,0,0x211);
+        if(first)
+        {
+            // Keep the selected app visible over the destination without
+            // taking keyboard focus from the captured strip.
+            SetWindowPos(grabbed,handle,0,0,0,0,0x213);
+            foreach(var item in items)
+                if((nint)item.Tag!=grabbed && !IsIconic((nint)item.Tag))
+                    SetWindowPos((nint)item.Tag,grabbed,0,0,0,0,0x213);
+        }
+        Width=floating.Width/VisualTreeHelper.GetDpi(this).DpiScaleX;
+        movePane(grabbed,cursor,false);
+    }
+
+    void EndPaneDrag(System.Drawing.Point? cursor)
+    {
+        var h=grabbed;
+        if(h==0)return;
+        grabbed=0;
+        lastPointer=null;
+        ToolTipService.SetIsEnabled(grip,true);
+        if(IsMouseCaptured)ReleaseMouseCapture();
+        movePane(h,cursor,true);
+    }
+
     internal void UpdateHover(System.Drawing.Point cursor,bool buttonDown,long now,bool shift=false)
     {
+        // Crossing displays can break WPF capture. Continue tracking the
+        // physical button until release, even when the pointer leaves the HWND.
+        if(MovingPane)
+        {
+            if(!shift)CancelGesture();
+            else if(!buttonDown)EndPaneDrag(cursor);
+            else if(!IsMouseCaptured)TrackPane(cursor);
+            return;
+        }
+        if(pressed==0)grip.Visibility=shift && (!buttonDown || grip.IsMouseOver)
+            ? Visibility.Visible : Visibility.Collapsed;
         bool shortcut=shift && !buttonDown;
         int height=IsVisible ? Native.Bounds(handle).Height : 6;
         if(shortcut)height=Math.Max(height,120);
@@ -187,6 +286,7 @@ internal sealed partial class TabStrip : Window
 
     void ResetGesture()
     {
+        EndPaneDrag(null);
         pressed=0;
         dragging=false;
         if(lifted!=null)
