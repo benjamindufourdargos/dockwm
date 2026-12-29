@@ -61,16 +61,20 @@ internal static partial class Native
             screens.OrderBy(s=>s.Name).ToArray() : [];
     }
 
+    internal static bool IsCandidate(nint h,HashSet<nint>? samples,bool includeMaximized=false)
+    {
+        GetWindowThreadProcessId(h,out var pid);
+        if(samples!=null ? !samples.Contains(h) : pid==Environment.ProcessId)return false;
+        return IsWindowVisible(h) && (includeMaximized || !IsZoomed(h)) && !IsIconic(h) && GetWindow(h,4)==0 &&
+            (Style(h,-20)&0x08000088)==0 && (Style(h,-16)&0x40000)!=0 &&
+            GetCloaked(h,14,out var hidden,4)==0 && hidden==0;
+    }
+
     internal static List<(nint Handle,Rectangle Frame)> Candidates(HashSet<nint>? samples)
     {
         var windows=new List<(nint,Rectangle)>();
         EnumWindows((h,_)=>{
-            GetWindowThreadProcessId(h,out var pid);
-            if(samples!=null ? !samples.Contains(h) : pid==Environment.ProcessId)return true;
-            if(!IsWindowVisible(h) || IsZoomed(h) || IsIconic(h) || GetWindow(h,4)!=0 ||
-               (Style(h,-20)&0x08000088)!=0 || (Style(h,-16)&0x40000)==0 ||
-               GetCloaked(h,14,out var hidden,4)!=0 || hidden!=0)return true;
-            windows.Add((h,Frame(h)));
+            if(IsCandidate(h,samples,includeMaximized:true))windows.Add((h,Frame(h)));
             return true;
         },0);
         return windows;

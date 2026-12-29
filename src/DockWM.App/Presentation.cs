@@ -15,32 +15,51 @@ namespace DockWM.App;
 internal sealed partial class Program
 {
     Presentation? presenter;
+    Guid? highlightedPane;
+
+    void HighlightPane(Guid id)
+    {
+        if(moving!=0 || floating!=null)return;
+        var pane=docks.Active.SelectMany(t=>t.Leaves).FirstOrDefault(p=>p.Id==id);
+        highlightedPane=pane?.Id;
+        Render(pane?.Area ?? default);
+    }
+
+    void ClearHighlight(Guid? id=null)
+    {
+        if(highlightedPane==null || (id!=null && highlightedPane!=id))return;
+        highlightedPane=null;
+        if(moving==0 && floating==null)Render(default);
+    }
+
     void ConfigurePresentation(Forms.ContextMenuStrip menu)
     {
         var choose=new Forms.ToolStripMenuItem("Present a pane");
         menu.Items.Add(choose);
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Opening+=(_,_)=>{
-            foreach(var old in choose.DropDownItems.Cast<Forms.ToolStripItem>().ToArray())old.Dispose();
-            choose.DropDownItems.Clear();
-            int number=0;
-            foreach(var screen in docks.Screens)
-            {
-                if(docks[screen] is not {} tree)continue;
-                var group=new Forms.ToolStripMenuItem(screen.Name);
-                choose.DropDownItems.Add(group);
-                foreach(var pane in tree.Leaves)
-                {
-                    if(pane.Active==0)continue;
-                    var id=pane.Id;
-                    var names=string.Join(" · ",pane.Tabs.Select(AppName)).Replace("&","&&");
-                    var entry=new Forms.ToolStripMenuItem($"{++number}. {names}"){Checked=presenter?.PanelId==id};
-                    entry.Click+=(_,_)=>Present(id);
-                    group.DropDownItems.Add(entry);
-                }
-            }
-            if(number==0)choose.DropDownItems.Add("Hold Shift and drag a window to dock it first").Enabled=false;
-        };
+        menu.Opening+=(_,_)=>PopulatePresentationMenu(choose);
+        choose.DropDownClosed+=(_,_)=>ClearHighlight();
+        menu.Closed+=(_,_)=>ClearHighlight();
+    }
+
+    void PopulatePresentationMenu(Forms.ToolStripMenuItem choose)
+    {
+        ClearHighlight();
+        foreach(var old in choose.DropDownItems.Cast<Forms.ToolStripItem>().ToArray())old.Dispose();
+        choose.DropDownItems.Clear();
+        int number=0;
+        foreach(var pane in docks.Active.SelectMany(tree=>tree.Leaves))
+        {
+            if(pane.Active==0)continue;
+            var id=pane.Id;
+            var names=string.Join(" · ",pane.Tabs.Select(AppName)).Replace("&","&&");
+            var entry=new Forms.ToolStripMenuItem($"{++number}. {names}"){Checked=presenter?.PanelId==id};
+            entry.MouseEnter+=(_,_)=>HighlightPane(id);
+            entry.MouseLeave+=(_,_)=>ClearHighlight(id);
+            entry.Click+=(_,_)=>{ClearHighlight();Present(id);};
+            choose.DropDownItems.Add(entry);
+        }
+        if(number==0)choose.DropDownItems.Add("Hold Shift and drag a window to dock it first").Enabled=false;
     }
 
     [DllImport("user32.dll")]

@@ -190,7 +190,8 @@ internal sealed partial class TabStrip : Window
             return;
         }
         if(revealAt==0)revealAt=now+150;
-        if((!shortcut && now<revealAt) || IsIconic(active) || IsZoomed(active))return;
+        if((!shortcut && now<revealAt) || IsIconic(active) ||
+           (IsZoomed(active) && !WindowFit.Close(Frame(active),paneArea)))return;
         revealAt=0;
         hideAt=now+300;
         Present(true);

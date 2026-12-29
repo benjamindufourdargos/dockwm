@@ -102,18 +102,24 @@ DockWM adjusts pane proportions to the current work area, including after a reso
 
 ## Detect existing layouts
 
-By default, DockWM checks each display at startup and newly connected displays without a remembered layout. It recognizes complete rectangular splits, including nested splits, or a single half-screen window with the other half vacant. Detection leaves window positions unchanged. Shared edges must match within two physical pixels. At the outer edges of the work area, DockWM accepts gaps up to 12 pixels at 100% scaling, adjusted for each display's DPI. Identical frames in a recognized pane become tabs with the frontmost window selected. The previous tab order cannot be recovered reliably.
+By default, DockWM checks each display at startup and newly connected displays without a remembered layout. It first looks for complete rectangular layouts, including nested splits. Shared edges must match within two physical pixels. At the outer edges of the work area, DockWM accepts gaps up to 12 pixels at 100% scaling, adjusted for each display's DPI.
 
-Minimized, maximized, topmost and tool windows are excluded. Floating windows can overlap a layout without becoming drop targets. Ambiguous arrangements may be skipped. A single full-screen window is left alone.
+If the layout is incomplete, DockWM starts with windows touching three edges, then two, then one. It preserves their dimensions where possible, closes small gaps at the outer edges and leaves unused space available for drops. A window covering all four edges, including a maximized window, creates a single full-size dock only if no more specific dock exists. A maximized window stays maximized until you split that dock.
 
-Right-click the tray icon and uncheck **Detect existing layout at startup** to disable automatic detection. Use **Detect existing layout now** after your apps have opened to scan displays without an active dock. Only the preference is saved. Quitting discards all layouts, including sleeping ones.
+Windows away from the edges can still match a recognized pane or a half-screen area under the 80% rule below. Identical frames become tabs with the frontmost window selected. Minimized, topmost and tool windows are excluded. Ambiguous arrangements may be skipped. Ordinary dragging never triggers edge detection.
+
+When a window opens, DockWM checks whether it covers at least 80% of an existing pane and at least 80% of the window lies inside that pane. If both conditions hold, DockWM fits only the new window to the pane, filling an empty pane or joining the existing tabs. Other windows stay in place. DockWM skips the pane selected for presentation and does not remember placements by app.
+
+DockWM respects an earlier choice to disable automatic detection. Quitting discards all layouts, including sleeping ones.
+
+After a display change, DockWM waits for Windows to finish restoring positions. It checks newly visible or repositioned floating windows against existing panes using the same 80% rule. Windows you moved or resized during these checks stay under your control.
 
 ## Present one pane in Teams
 
 ![An editor stays on the left of the desktop. The audience sees only the dashboard from the tabbed pane on the right.](docs/presentation.svg)
 
 1. Dock the apps you want to show as tabs in one pane.
-2. Right-click the DockWM icon in the Windows notification area. Choose **Present a pane** and select the display, then the pane by its app names.
+2. Right-click the DockWM icon in the Windows notification area and choose **Present a pane**. Hover over a name to highlight the corresponding pane with the same translucent blue rectangle used for docking, then click to select it. Panes from all connected displays appear in one list.
 3. DockWM opens the presentation at the bottom edge of the screen with the controls hidden. It requests focus once so the window is recent when you open the sharing picker.
 4. In Teams, select **Share → Window → DockWM – Presentation**. The window is ready to share without any extra steps.
 

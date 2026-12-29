@@ -42,10 +42,12 @@ public class MonitorTests
             (1,new(-1190,8,690,784)),(2,new(-500,8,490,784))],12)!;
         Assert.Equal(new Rectangle(-1200,0,700,800),tree.Find(1)!.Area);
         Assert.Equal(new Rectangle(-500,0,500,800),tree.Find(2)!.Area);
-        Assert.Null(LayoutDetection.Detect(Left.Work,[
-            (1,new(-1190,8,680,784)),(2,new(-500,8,490,784))],12));
-        Assert.Null(LayoutDetection.Detect(Left.Work,[(1,new(-1180,8,580,784))],12));
-        Assert.Null(LayoutDetection.Detect(Left.Work,[(1,new(-1190,8,1180,784))],12));
+        var gap=LayoutDetection.Detect(Left.Work,[
+            (1,new(-1190,8,680,784)),(2,new(-500,8,490,784))],12)!;
+        Assert.Equal(new Rectangle(-510,0,10,800),gap.Leaves.Single(p=>p.Active==0).Area);
+        var band=LayoutDetection.Detect(Left.Work,[(1,new(-1180,8,580,784))],12)!;
+        Assert.Equal(new Rectangle(-1180,0,580,800),band.Find(1)!.Area);
+        Assert.Equal(Left.Work,LayoutDetection.Detect(Left.Work,[(1,new(-1190,8,1180,784))],12)!.Area);
     }
 
     [Fact]
@@ -106,13 +108,134 @@ public class MonitorTests
     }
 
     [Fact]
-    public void SingleHalfLeavesVacancyAndOtherShapesStayFloating()
+    public void ReopenedWindowRejoinsRemainingTabWithoutResizing()
+    {
+        var before=docks[Left]!;
+        var survivor=ScreenDock.Remove(before,3)!;
+        var pane=survivor.Find(2)!;
+        var next=LayoutDetection.Attach(survivor,5,pane.Area,true,null)!;
+        Assert.Equal(pane.Id,next.Find(5)!.Id);
+        Assert.Equal(new nint[]{2,5},next.Find(5)!.Tabs);
+        Assert.Equal((nint)5,next.Find(5)!.Active);
+        Assert.Same(survivor.Find(4),next.Find(4));
+        Assert.Equal(pane.Area,next.Find(5)!.Area);
+        Assert.Null(LayoutDetection.Attach(next,5,pane.Area,true,null));
+    }
+
+    [Fact]
+    public void AutoAttachRequiresMatchingBoundsAndProtectsPresentation()
+    {
+        var tree=docks[Left]!;
+        var pane=tree.Find(2)!;
+        Assert.Null(LayoutDetection.Attach(tree,5,pane.Area,true,pane.Id));
+        var next=LayoutDetection.Attach(tree,5,pane.Area with {Width=pane.Area.Width-20},false,null)!;
+        Assert.Equal(pane.Active,next.Find(5)!.Active);
+    }
+
+    [Theory]
+    [InlineData(0,0,640,500,true)]
+    [InlineData(0,0,639,500,false)]
+    [InlineData(0,0,1000,500,true)]
+    [InlineData(0,0,1001,500,false)]
+    [InlineData(160,0,800,500,true)]
+    [InlineData(161,0,800,500,false)]
+    [InlineData(80,60,800,500,false)]
+    [InlineData(0,0,0,500,false)]
+    public void AutoAttachRequiresEightyPercentOfBothAreas(int x,int y,int width,int height,bool matches)
+    {
+        var pane=new Pane(new(-800,0,800,500),[1],1);
+        var next=LayoutDetection.Attach(pane,2,new(-800+x,y,width,height),true,null);
+        Assert.Equal(matches,next!=null);
+    }
+
+    [Fact]
+    public void AutoAttachFillsVacancyButLeavesStraddlingWindowFloating()
+    {
+        var tree=docks[Left]!;
+        Assert.Null(LayoutDetection.Attach(tree,5,new(-900,0,600,800),true,null));
+        var empty=new Pane(Left.Work,[],0);
+        var next=LayoutDetection.Attach(empty,5,new(-1190,0,1190,800),false,null)!;
+        Assert.Equal(empty.Id,next.Find(5)!.Id);
+        Assert.Equal((nint)5,next.Find(5)!.Active);
+    }
+
+    [Fact]
+    public void FloatingWindowsAcrossDividerDoNotHideLaptopTopHalf()
+    {
+        var work=new Rectangle(72,0,1848,1200);
+        var top=new Rectangle(72,0,1848,600);
+        var tree=LayoutDetection.Detect(work,[
+            (1,new(108,38,1734,927)),(2,top),(3,new(492,260,1116,871))],18)!;
+        Assert.Equal(top,tree.Find(2)!.Area);
+        Assert.Null(tree.Find(1));
+        Assert.Null(tree.Find(3));
+        Assert.Equal(new Rectangle(72,600,1848,600),tree.Leaves.Single(p=>p.Active==0).Area);
+    }
+
+    [Fact]
+    public void FloatingWindowAcrossVerticalDividerDoesNotBlockLeftHalf()
+    {
+        var tree=LayoutDetection.Detect(Left.Work,[(1,new(-1200,0,600,800)),(2,new(-850,0,500,450))])!;
+        Assert.NotNull(tree.Find(1));
+        Assert.Null(tree.Find(2));
+    }
+
+    [Fact]
+    public void ThreeEdgesPreserveWidthAndCompetingStripsAreAmbiguous()
     {
         var tree=LayoutDetection.Detect(Main.Work,[(1,new(0,450,1600,450))])!;
         Assert.Equal(0,tree.Leaves.First().Active);
-        Assert.Null(LayoutDetection.Detect(Main.Work,[(1,new(0,0,720,900))]));
-        Assert.Null(LayoutDetection.Detect(Main.Work,[(1,Main.Work)]));
+        Assert.Equal(720,LayoutDetection.Detect(Main.Work,[(1,new(0,0,720,900))])!.Find(1)!.Area.Width);
         Assert.Null(LayoutDetection.Detect(Main.Work,[(1,new(0,0,800,900)),(2,new(700,0,900,900))]));
+    }
+
+    [Theory]
+    [InlineData(0,160,440,300,3)]
+    [InlineData(640,0,400,300,3)]
+    [InlineData(1200,600,400,300,2)]
+    [InlineData(0,200,1600,350,2)]
+    [InlineData(400,0,500,900,2)]
+    public void EdgeWindowsLeaveIndividuallyAddressableVacancies(int x,int y,int w,int h,int count)
+    {
+        var frame=new Rectangle(x,y,w,h);
+        var tree=LayoutDetection.Detect(Main.Work,[(1,frame)])!;
+        Assert.Equal(frame,tree.Find(1)!.Area);
+        Assert.Equal(count+1,tree.Leaves.Count());
+        Assert.Equal(1600*900,tree.Leaves.Sum(p=>p.Area.Width*p.Area.Height));
+        foreach(var empty in tree.Leaves.Where(p=>p.Active==0))
+        {
+            var drop=ScreenDock.Plan(tree,Main.Work,2,empty.Area.Location)!;
+            var attach=LayoutDetection.Attach(tree,2,empty.Area,true,null)!;
+            foreach(var next in new[]{drop,attach})
+            {
+                Assert.Equal(empty.Id,next.Leaves.Single(p=>p.Active==2).Id);
+                Assert.Equal(count-1,next.Leaves.Count(p=>p.Active==0));
+            }
+        }
+    }
+
+    [Fact]
+    public void GlobalDockOnlyWhenNoMoreSpecificLayoutExists()
+    {
+        var global=Assert.IsType<Pane>(LayoutDetection.Detect(Main.Work,[(1,Main.Work),(2,Main.Work)]));
+        Assert.Equal(new nint[]{1,2},global.Tabs);
+        var tree=LayoutDetection.Detect(Main.Work,[(1,Main.Work),(2,new(0,0,1600,380)),
+            (3,new(0,380,800,520)),(4,new(0,220,500,320))])!;
+        Assert.Null(tree.Find(1));
+        Assert.NotNull(tree.Find(2));
+        Assert.NotNull(tree.Find(3));
+        Assert.Null(tree.Find(4));
+    }
+
+    [Fact]
+    public void UnanchoredFramesMustMatchHalfOrRecognizedPaneInBothDirections()
+    {
+        var nearTop=new Rectangle(40,20,1520,400);
+        var tree=LayoutDetection.Detect(Main.Work,[(1,nearTop)])!;
+        Assert.Equal(new Rectangle(0,0,1600,450),tree.Find(1)!.Area);
+        Assert.Null(LayoutDetection.Detect(Main.Work,[(1,new(40,20,1520,300))]));
+        var stack=LayoutDetection.Detect(Main.Work,[(1,new(0,0,1600,410)),(2,nearTop)])!;
+        Assert.Equal(new nint[]{1,2},stack.Find(1)!.Tabs);
     }
 
     [Fact]

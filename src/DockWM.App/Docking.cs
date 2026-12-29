@@ -13,9 +13,21 @@ internal sealed partial class Program
     Rectangle pending;
 
     PanelNode? Group(nint h)=>docks.Group(h);
-    void OnDestroyed(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
+    void OnWindowLifecycle(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
     {
-        if(obj!=0 || child!=0)return;
+        if(h==0 || obj!=0 || child!=0)return;
+        if(type==0x8002)
+        {
+            if(demo==null && detectAtStartup && h!=moving && !movedByUser.Contains(h) && GetAncestor(h,2)==h &&
+               (Style(h,-16)&0x40000)!=0 && !docks.Contains(h))
+            {
+                GetWindowThreadProcessId(h,out var pid);
+                if(pid!=Environment.ProcessId)opening[h]=Environment.TickCount64;
+            }
+            if(opening.Count!=0)openingDelay.Start();
+            return;
+        }
+        opening.Remove(h);
         if(!docks.Contains(h))return;
         if(h==moving)Stop();
         Detach(h);
@@ -127,6 +139,7 @@ internal sealed partial class Program
 
     void RefreshBarsOnce()
     {
+        if(highlightedPane is {} id)HighlightPane(id);
         var keep=new HashSet<nint>();
         foreach(var pane in docks.Active.SelectMany(t=>t.Leaves).Where(p=>p.HasTabs).ToArray())
         {
@@ -134,7 +147,8 @@ internal sealed partial class Program
             keep.Add(key);
             if(!bars.TryGetValue(key,out var strip))
                 bars[key]=strip=new TabStrip(h=>SelectTab(h,true),MoveTab,MovePane);
-            if(IsZoomed(pane.Active) || IsIconic(pane.Active)){strip.Suspend();continue;}
+            if(IsIconic(pane.Active) || (IsZoomed(pane.Active) && !WindowFit.Close(Frame(pane.Active),pane.Area)))
+            {strip.Suspend();continue;}
             // Inactive tabs stay behind the active window. No process is hidden or suspended.
             foreach(var h in pane.Tabs)
                 if(h!=pane.Active && !IsIconic(h))SetWindowPos(h,pane.Active,0,0,0,0,0x213);
@@ -165,7 +179,16 @@ internal sealed partial class Program
                 if(!touched.Contains(h) && previous?.Find(h)?.Content==wanted)continue;
                 touched.Add(h);
                 var originalDpi=GetDpiForWindow(h);
-                if(IsZoomed(h) || !Place(h,wanted))return null;
+                if(IsZoomed(h))
+                {
+                    if(WindowFit.Close(Frame(h),wanted))continue;
+                    // Restore a maximized global dock only on an explicit split.
+                    if(previous is not Pane global || global.Find(h)==null || tree is not Branch)return null;
+                    ShowWindow(h,4); // SW_SHOWNOACTIVATE
+                    FlushFrame();
+                    if(IsZoomed(h))return null;
+                }
+                if(!Place(h,wanted))return null;
                 // WM_DPICHANGED may resize the window again and change the
                 // invisible margins. Correct once before inferring a minimum.
                 if(originalDpi!=GetDpiForWindow(h))
@@ -301,7 +324,7 @@ internal sealed partial class Program
     void CloseSample(nint h)
     {
         ((System.Windows.Window)System.Windows.Interop.HwndSource.FromHwnd(h)!.RootVisual).Close();
-        OnDestroyed(0,0x8001,h,0,0,0,0);
+        OnWindowLifecycle(0,0x8001,h,0,0,0,0);
     }
 
     int Smoke(nint a,nint b,nint c,nint d)
@@ -312,6 +335,49 @@ internal sealed partial class Program
         static Point Center(Rectangle r)=>new(r.Left+r.Width/2,r.Top+r.Height/2);
         var origin=Frame(a);
         Console.WriteLine($"Detected {docks.Screens.Length} display(s)");
+        using var choices=new System.Windows.Forms.ToolStripMenuItem();
+        PopulatePresentationMenu(choices);
+        if(choices.DropDownItems.Count!=1 || choices.DropDownItems[0].Enabled)return 87;
+        // Exercise the menu transition even when only one monitor is connected.
+        var physical=docks.Screens;
+        var second=new Display("test","Second",area with {X=area.Right},screen.Dpi);
+        docks.Reconcile([screen,second],Restore);
+        docks.Set(screen,new Pane(area,[a],a));
+        // First hover in a new process, before any docking preview.
+        using(var coldMenu=new System.Windows.Forms.ContextMenuStrip())
+        {
+            ConfigurePresentation(coldMenu);
+            coldMenu.Show(Center(area));
+            var first=(System.Windows.Forms.ToolStripMenuItem)coldMenu.Items[0];
+            first.ShowDropDown();
+            var cursor=Center(first.DropDownItems[0].Bounds);
+            var foreground=GetForegroundWindow();
+            SendMessageW(first.DropDown.Handle,0x200,0,(cursor.Y<<16)|cursor.X);
+            if(!overlay.IsVisible || Bounds(surface)!=area)return 99;
+            // The real pointer remains outside this synthetic menu, so Windows
+            // may deliver MouseLeave while the first paint is processed.
+            app.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ContextIdle);
+            if(!coldMenu.Visible || !first.DropDown.Visible || GetForegroundWindow()!=foreground)
+            {
+                Console.WriteLine($"First hover: menu={coldMenu.Visible}, picker={first.DropDown.Visible}, highlight={overlay.IsVisible}, bounds={Bounds(surface)}, wanted={area}, focus preserved={GetForegroundWindow()==foreground}");
+                return 95;
+            }
+            coldMenu.Close();
+            if(overlay.IsVisible)return 96;
+            Console.WriteLine("First hover keeps the presentation menu open OK");
+        }
+        docks.Set(second,new Pane(second.Work,[b],b));
+        PopulatePresentationMenu(choices);
+        if(choices.DropDownItems.Count!=2 || choices.DropDownItems[0].Text!="1. A" ||
+            choices.DropDownItems[1].Text!="2. B" ||
+            choices.DropDownItems.Cast<System.Windows.Forms.ToolStripMenuItem>().Any(item=>item.HasDropDownItems))return 88;
+        docks.Reconcile([screen],Restore);
+        PopulatePresentationMenu(choices);
+        if(choices.DropDownItems.Count!=1 || choices.DropDownItems[0].Text!="1. A")return 89;
+        docks.Set(screen,null);
+        docks.Set(second,null);
+        docks.Reconcile(physical,Restore);
+        Console.WriteLine("Single presentation list across displays and after disconnect OK");
         foreach(var other in docks.Screens.Where(s=>s!=screen))
         {
             foreach(var target in new[]{screen,other,screen,other,screen})
@@ -538,6 +604,33 @@ internal sealed partial class Program
             if(actual.Location!=expected.Area.Location || actual.Width!=expected.Area.Width || actual.Height<=0)return 22;
         }
         Console.WriteLine("Two independent tab groups and tab strip positions OK");
+        PopulatePresentationMenu(choices);
+        if(choices.DropDownItems.Count!=2 ||
+            choices.DropDownItems.Cast<System.Windows.Forms.ToolStripMenuItem>().Any(item=>item.HasDropDownItems))return 90;
+        Console.WriteLine("Direct presentation choices on a single docked display OK");
+        using var sampleMenu=new System.Windows.Forms.ContextMenuStrip();
+        ConfigurePresentation(sampleMenu);
+        sampleMenu.Show(Center(left));
+        var picker=(System.Windows.Forms.ToolStripMenuItem)sampleMenu.Items[0];
+        picker.ShowDropDown();
+        void HoverChoice(int index)
+        {
+            var point=Center(picker.DropDownItems[index].Bounds);
+            SendMessageW(picker.DropDown.Handle,0x200,0,(point.Y<<16)|point.X);
+        }
+        var focus=GetForegroundWindow();
+        HoverChoice(0);
+        if(!overlay.IsVisible || Bounds(surface)!=left || overlay.Background!=DockFill)
+        {
+            Console.WriteLine($"Hover {highlightedPane}, visible={overlay.IsVisible}, bounds={Bounds(surface)}, expected={left}, fill={overlay.Background}");
+            return 91;
+        }
+        HoverChoice(1);
+        if(!overlay.IsVisible || Bounds(surface)!=right || GetForegroundWindow()!=focus || presenter!=null)return 92;
+        picker.HideDropDown();
+        sampleMenu.Close();
+        if(overlay.IsVisible)return 93;
+        Console.WriteLine("Menu hover uses the docking fill without focus or capture changes OK");
         var saved=Group(a)!;
         var gripBar=bars[a];
         var overGrip=new Point(left.Left+10,left.Top+5);
@@ -634,10 +727,59 @@ internal sealed partial class Program
         if(bars.Count!=1 || Frame(b)!=right)return 23;
         CloseSample(c);
         if(bars.Count!=0 || Frame(a)!=left)return 24;
+        var survivor=Group(a)!.Find(a)!.Id;
+        var reopened=Sample("E   •   Reopened","Reopened tab",100,100,480,320);
+        var reopenedBounds=Rectangle.Inflate(left,-left.Width/25,-left.Height/25);
+        if(FitAndPlace(new Pane(reopenedBounds,[reopened],reopened),null)==null ||
+           Frame(reopened)==left)return 97;
+        opening[reopened]=Environment.TickCount64-500;
+        CheckOpeningWindows();
+        if(Group(reopened)?.Find(reopened)?.Id!=survivor || bars.Count!=1 ||
+           Frame(a)!=left || Frame(b)!=right || Frame(reopened)!=left)return 98;
+        CloseSample(reopened);
+        Console.WriteLine("Reopened window joins the surviving tab without resizing neighbors OK");
         demo!.Clear();
         CloseSample(a);
         if(Frame(b)!=area || Group(b)?.Find(b)==null)return 12;
+        docks.Set(screen,null);
+        docks.Reconcile([],Restore);
+        ReconcileDisplays(physical,true);
+        if(docks.Active.Any())return 105;
+        demo.Add(b);
+        var stripBounds=area with {Height=area.Height*2/5};
+        if(!Place(b,stripBounds))return 99;
+        FlushFrame();
+        ReconcileDisplays(physical,false);
+        if(Group(b)?.Find(b)?.Area!=stripBounds || Frame(b)!=stripBounds)return 100;
+        var late=Sample("Late restore","Delayed placement",100,100,480,320);
+        var manual=Sample("Manual move","Keep floating",120,120,480,320);
+        beforeDisplayChange=Candidates(demo).ToDictionary(w=>w.Handle,w=>w.Frame);
+        OnEvent(0,10,manual,0,0,0,0);
+        Stop();
+        var nearStrip=Rectangle.Inflate(stripBounds,-20,-12);
+        if(!Place(late,nearStrip) || !Place(manual,nearStrip))return 106;
+        FlushFrame();
+        ReconcileDisplays(physical,false);
+        if(Group(late)?.Find(late)?.Id!=Group(b)?.Find(b)?.Id || Frame(late)!=stripBounds ||
+           Frame(b)!=stripBounds || Group(manual)!=null || Frame(manual)!=nearStrip)return 107;
+        CloseSample(late);
+        CloseSample(manual);
+        Console.WriteLine("Late restore joins existing strip and manual drag stays floating OK");
+        var globalSample=Sample("F   •   Global","Global dock",100,100,480,320);
+        if(!Place(globalSample,area))return 101;
+        ShowWindow(globalSample,3);
+        FlushFrame();
+        Detect([screen]);
+        if(Group(globalSample)!=null || Group(b)?.Find(b)?.Area!=stripBounds)return 102;
         CloseSample(b);
+        Detect([screen]);
+        if(Group(globalSample) is not Pane || !IsZoomed(globalSample))return 103;
+        var splitSample=Sample("G   •   Split","Split global dock",100,100,480,320);
+        if(!Dock(splitSample,leftPoint,half) || IsZoomed(globalSample) ||
+           Frame(globalSample)!=Group(globalSample)?.Find(globalSample)?.Area)return 104;
+        CloseSample(splitSample);
+        CloseSample(globalSample);
+        Console.WriteLine("Top strip, existing dock protection and maximized global dock split OK");
         if(docks.Active.Any())return 33;
         Console.WriteLine("Window closure OK");
         return 0;

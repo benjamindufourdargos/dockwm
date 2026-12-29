@@ -4,11 +4,33 @@ namespace DockWM.Core;
 
 public static class LayoutDetection
 {
-    // Input is in foreground-first order. Never infer tabs from overlapping
-    // rectangles unless their visible frames are identical.
+    // Reopening an app must never split or resize an existing pane.
+    public static PanelNode? Attach(PanelNode tree,nint window,Rectangle frame,bool foreground,Guid? presenting)
+    {
+        if(window==0 || tree.Find(window)!=null)return null;
+        // Disjoint panes cannot both cover 80% of the same window.
+        var target=tree.Leaves.FirstOrDefault(p=>Matches(frame,p.Area));
+        if(target==null || target.Id==presenting)return null;
+        return tree.Edit(target.Active,p=>p.Id!=target.Id ? p : p with {
+            Tabs=[..p.Tabs,window],
+            Active=foreground || p.Active==0 ? window : p.Active
+        });
+    }
+
+    static bool Matches(Rectangle frame,Rectangle pane)
+    {
+        var overlap=Rectangle.Intersect(frame,pane);
+        if(overlap.Width<=0 || overlap.Height<=0)return false;
+        long shared=(long)overlap.Width*overlap.Height;
+        return shared>=0.8m*frame.Width*frame.Height &&
+               shared>=0.8m*pane.Width*pane.Height;
+    }
+
+    // Input is in foreground-first order.
     public static PanelNode? Detect(Rectangle work,IEnumerable<(nint Handle,Rectangle Frame)> windows,
         int outerMargin=0)
     {
+        outerMargin=Math.Max(2,outerMargin);
         // Only relax edges against the work area. Interior dividers still
         // require a match and tabs are grouped by their original frames.
         Rectangle Align(Rectangle r)=>Rectangle.FromLTRB(
@@ -20,10 +42,11 @@ public static class LayoutDetection
         bool Inside(Rectangle r,Rectangle area)=>r.Left>=area.Left-2 && r.Top>=area.Top-2 &&
             r.Right<=area.Right+2 && r.Bottom<=area.Bottom+2;
 
-        var panes=windows.Where(w=>w.Handle!=0 && w.Frame.Width>4 && w.Frame.Height>4 &&
-                Inside(w.Frame,work) && !WindowFit.Close(Align(w.Frame),work))
+        var all=windows.Where(w=>w.Handle!=0 && w.Frame.Width>4 && w.Frame.Height>4 &&
+                Inside(w.Frame,work))
             .DistinctBy(w=>w.Handle).GroupBy(w=>w.Frame)
             .Select(g=>new Pane(Align(g.Key),g.Select(w=>w.Handle).ToArray(),g.First().Handle)).ToArray();
+        var panes=all.Where(p=>!WindowFit.Close(p.Area,work)).ToArray();
         var cache=new Dictionary<Rectangle,PanelNode?>();
         bool ambiguous=false;
 
@@ -60,24 +83,69 @@ public static class LayoutDetection
 
         var full=Cover(work);
         if(ambiguous || cache.Count>=2048)return null;
-        if(full!=null)return full;
+        int Edges(Rectangle r)=>(r.Left==work.Left ? 1 : 0)+(r.Right==work.Right ? 1 : 0)+
+            (r.Top==work.Top ? 1 : 0)+(r.Bottom==work.Bottom ? 1 : 0);
 
-        // Only infer a vacancy for an unambiguous half-screen snap.
-        PanelNode? single=null;
-        foreach(bool across in new[]{true,false})
-        foreach(bool first in new[]{true,false})
+        var anchored=panes.Where(p=>Edges(p.Area)>0).OrderByDescending(p=>Edges(p.Area));
+        if(full==null)
         {
-            var empty=new Pane(work,[],0);
-            var pair=new Branch(work,across,empty,empty).Divide(work,(across ? work.Width : work.Height)/2);
-            var half=first ? pair.A : pair.B;
-            foreach(var pane in panes.Where(p=>WindowFit.Close(p.Area,half.Area)))
+            var accepted=new List<Pane>();
+            foreach(var pane in anchored)
             {
-                if(single!=null || panes.Any(p=>p!=pane && p.Area.IntersectsWith(half.Area) &&
-                    !half.Area.Contains(p.Area)))return null;
-                var occupied=pane.Arrange(half.Area);
-                single=new Branch(work,across,first ? occupied : pair.A,first ? pair.B : occupied);
+                var conflicts=accepted.Where(p=>p.Area.IntersectsWith(pane.Area)).ToArray();
+                if(conflicts.Any(p=>Edges(p.Area)==Edges(pane.Area)))return null;
+                if(conflicts.Length!=0)continue;
+                if(Partition(work,[..accepted,pane]) is not {} next)continue;
+                accepted.Add(pane);
+                full=next;
+            }
+            // A window covering the desktop must never mask a more specific dock.
+            full??=all.FirstOrDefault(p=>WindowFit.Close(p.Area,work))?.Arrange(work);
+        }
+
+        foreach(var pane in panes.Where(p=>Edges(p.Area)==0))
+        {
+            if(full==null)
+            {
+                foreach(bool across in new[]{true,false})
+                {
+                    var halves=new Branch(work,across,new Pane(work,[],0),new Pane(work,[],0))
+                        .Divide(work,(across ? work.Width : work.Height)/2);
+                    if(!halves.Leaves.Any(p=>Matches(pane.Area,p.Area)))continue;
+                    full=halves;
+                    break;
+                }
+            }
+            if(full==null)continue;
+            foreach(var h in pane.Tabs)full=Attach(full,h,pane.Area,false,null) ?? full;
+        }
+        return full;
+    }
+
+    // Split only along unobstructed edges. Prefer separating occupied panes
+    // before carving out the remaining empty strips.
+    static PanelNode? Partition(Rectangle area,Pane[] panes)
+    {
+        if(panes.Length==0)return new Pane(area,[],0);
+        if(panes.Length==1 && panes[0].Area==area)return panes[0];
+        foreach(bool separate in new[]{true,false})
+        foreach(bool across in new[]{true,false})
+        {
+            int Start(Rectangle r)=>across ? r.Left : r.Top;
+            int End(Rectangle r)=>across ? r.Right : r.Bottom;
+            foreach(int cut in panes.SelectMany(p=>new[]{Start(p.Area),End(p.Area)}).Distinct())
+            {
+                if(cut<=Start(area) || cut>=End(area) ||
+                   panes.Any(p=>Start(p.Area)<cut && End(p.Area)>cut))continue;
+                var before=panes.Where(p=>End(p.Area)<=cut).ToArray();
+                if(separate!=(before.Length>0 && before.Length<panes.Length))continue;
+                var after=panes.Where(p=>Start(p.Area)>=cut).ToArray();
+                var a=across ? area with { Width=cut-area.Left } : area with { Height=cut-area.Top };
+                var b=across ? area with { X=cut,Width=area.Right-cut } : area with { Y=cut,Height=area.Bottom-cut };
+                if(Partition(a,before) is not {} left || Partition(b,after) is not {} right)return null;
+                return new Branch(area,across,left,right);
             }
         }
-        return single;
+        return null;
     }
 }

@@ -13,11 +13,12 @@ internal sealed partial class Program
 {
     readonly Application app = new(){ShutdownMode=ShutdownMode.OnExplicitShutdown};
     readonly DispatcherTimer timer = new(){Interval=TimeSpan.FromMilliseconds(20)};
+    static readonly Brush DockFill=new SolidColorBrush(Color.FromArgb(78,36,132,255));
     readonly Window overlay = new(){
         WindowStyle=WindowStyle.None, AllowsTransparency=true, ShowActivated=false,
         Topmost=true, ShowInTaskbar=false, ResizeMode=ResizeMode.NoResize,
-        Background=new SolidColorBrush(Color.FromArgb(78,36,132,255)),
-        BorderBrush=Brushes.DodgerBlue, BorderThickness=new Thickness(3),
+        Background=DockFill,
+        Content=new Border { BorderBrush=Brushes.DodgerBlue, BorderThickness=new Thickness(3) },
         IsHitTestVisible=false, Width=1, Height=1
     };
     HashSet<nint>? demo;
@@ -49,12 +50,18 @@ internal sealed partial class Program
         surface=new WindowInteropHelper(overlay).EnsureHandle();
         // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT
         SetStyle(surface,-20,Style(surface,-20)|0x080000A0);
+        // Complete WPF's first Show before a tray menu owns mouse capture.
+        // Keep this one-pixel initialization invisible and non-activating.
+        overlay.Opacity=0;
+        overlay.Show();
+        overlay.Hide();
+        overlay.Opacity=1;
         timer.Tick+=(_,_)=>Update();
         EventProc callback=OnEvent;
         var hook=SetWinEventHook(10,11,0,callback,0,0,0);
         if(hook==0){Console.Error.WriteLine("Failed to register the Win32 event hook.");return 2;}
-        EventProc destroyed=OnDestroyed;
-        var destroyHook=SetWinEventHook(0x8001,0x8001,0,destroyed,0,0,0);
+        EventProc lifecycle=OnWindowLifecycle;
+        var lifecycleHook=SetWinEventHook(0x8001,0x8002,0,lifecycle,0,0,0);
         EventProc focus=OnFocus;
         var focusHook=SetWinEventHook(3,3,0,focus,0,0,0);
         Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;app.Dispatcher.InvokeAsync(()=>app.Shutdown());};
@@ -90,7 +97,7 @@ internal sealed partial class Program
             menu.Items.Add(new System.Windows.Forms.ToolStripLabel(title));
             menu.Items.Add("View on GitHub",null,(_,_)=>OpenRepository());
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-            ConfigureScreens(menu,smoke || testShare);
+            ConfigureScreens(smoke || testShare);
             ConfigurePresentation(menu);
             using var icon=new System.Drawing.Icon(typeof(Program).Assembly.GetManifestResourceStream("DockWM.ico")!,System.Windows.Forms.SystemInformation.SmallIconSize);
             using var tray = new System.Windows.Forms.NotifyIcon
@@ -109,7 +116,7 @@ internal sealed partial class Program
             if(smoke)Console.WriteLine($"{tray.Text} | {menu.Items[0].Text} | {menu.Items[1].Text}");
             return app.Run();
         }
-        finally { UnhookWinEvent(focusHook); GC.KeepAlive(focus); UnhookWinEvent(destroyHook); GC.KeepAlive(destroyed); UnhookWinEvent(hook); GC.KeepAlive(callback); }
+        finally { UnhookWinEvent(focusHook); GC.KeepAlive(focus); UnhookWinEvent(lifecycleHook); GC.KeepAlive(lifecycle); UnhookWinEvent(hook); GC.KeepAlive(callback); }
     }
 
     static void OpenRepository()
@@ -142,6 +149,8 @@ internal sealed partial class Program
         if(h==0 || h==surface || h==presenter?.Handle || (demo!=null && !demo.Contains(h)) ||
            (Style(h,-20)&0x80)!=0 || (Style(h,-16)&0x40000)==0) return;
         Stop();
+        opening.Remove(h);
+        if(beforeDisplayChange!=null)movedByUser.Add(h);
         initial=Bounds(h); resizing=false; pending=Rectangle.Empty;
         moving=h;
         timer.Start();

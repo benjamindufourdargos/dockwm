@@ -29,7 +29,7 @@ public static class ScreenDock
             var target=root.Leaves.FirstOrDefault(p=>p.Area.Contains(cursor));
             if(target==null)return null;
             next=target.Tabs.Length==0
-                ? root.Edit(0,p=>new Pane(p.Area,[window],window))!
+                ? root.Edit(0,p=>p.Id==target.Id ? p with { Tabs=[window], Active=window } : p)!
                 : root.Insert(window,target.Active,DockPreview.Compute(target.Area,cursor,true)!.Value.Zone);
         }
         return next.Fits ? next : null;
