@@ -28,11 +28,11 @@ Append `AUTOSTART=0` to skip automatic startup or `LAUNCH=0` to skip opening Doc
 
 DockWM has applied for free code signing through [SignPath Foundation](https://signpath.org/). Versions 0.1.0 through 0.1.6 are unsigned. Windows may display an unknown publisher warning. DockWM is not in the public WinGet catalog yet. See [packaging instructions](packaging/README.md) to build the MSI.
 
-Right-click the DockWM tray icon to see the running version and edition (MSI or local build) at the top of the menu. Select **View on GitHub** to open the project in your browser.
+Left-click or right-click the DockWM tray icon to see the running version and edition (MSI or local build) at the top of the menu. Select **View on GitHub** to open the project in your browser.
 
 ### Updates
 
-If you installed 0.1.0, quit DockWM and run the latest MSI once to enable updates. Starting with 0.1.1, the MSI edition checks GitHub Releases at startup and every 24 hours. You can also right-click the tray icon and select **Check for updates**.
+If you installed 0.1.0, quit DockWM and run the latest MSI once to enable updates. Starting with 0.1.1, the MSI edition checks GitHub Releases at startup and every 24 hours. You can also click the tray icon and select **Check for updates**.
 
 DockWM downloads new stable releases in the background and verifies the MSI against the SHA-256 digest from GitHub. Choose an action in the Windows notification or use the tray menu. Ignoring the notification leaves DockWM running and you will get a reminder at the next daily check.
 
@@ -70,7 +70,7 @@ Press **Ctrl + C** in the demo console, then run DockWM without the demo flag.
 dotnet run --project src/DockWM.App
 ```
 
-You can dock apps that are already open. To quit, press **Ctrl + C** or right-click the DockWM tray icon and choose **Quit DockWM**. Your apps stay open. DockWM does not save layouts between sessions.
+You can dock apps that are already open. To quit, press **Ctrl + C** or click the DockWM tray icon and choose **Quit DockWM**. Your apps stay open. DockWM does not save layouts between sessions.
 
 ## Mouse controls
 
@@ -121,7 +121,7 @@ After a display change, DockWM waits for Windows to finish restoring positions. 
 ![An editor stays on the left of the desktop. The audience sees only the dashboard from the tabbed pane on the right.](docs/presentation.svg)
 
 1. Dock the apps you want to show as tabs in one pane.
-2. Right-click the DockWM icon in the Windows notification area and choose **Present a pane**. Hover over a name to highlight the corresponding pane in translucent amber, then click to select it. Panes from all connected displays appear in one list.
+2. Click the DockWM icon in the Windows notification area and choose **Present a pane**. Hover over a name to highlight the corresponding pane in translucent amber, then click to select it. Panes from all connected displays appear in one list.
 3. DockWM opens the presentation at the bottom edge of the screen with the controls hidden. It requests focus once so the window is recent when you open the sharing picker.
 4. In Teams, select **Share → Window → DockWM – Presentation**. The window is ready to share without any extra steps.
 

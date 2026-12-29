@@ -7,9 +7,8 @@ namespace DockWM.App;
 internal sealed class UpdateMenu : IDisposable
 {
     readonly Forms.NotifyIcon tray;
-    readonly Forms.ToolStripMenuItem check=new("Check for updates");
-    readonly Forms.ToolStripMenuItem onExit=new("Update on exit") { Visible=false,CheckOnClick=true };
-    readonly Forms.ToolStripMenuItem restart=new("Update now") { Visible=false };
+    string checkText="Check for updates";
+    bool onExit;
     readonly Forms.Timer timer=new() { Interval=(int)TimeSpan.FromDays(1).TotalMilliseconds };
     readonly CancellationTokenSource stop=new();
     readonly Version current=typeof(Program).Assembly.GetName().Version!;
@@ -19,37 +18,42 @@ internal sealed class UpdateMenu : IDisposable
     UpdateToast? toast;
     bool busy;
 
-    internal UpdateMenu(Forms.ContextMenuStrip menu,Forms.NotifyIcon icon,Action shutdown)
+    internal UpdateMenu(Forms.NotifyIcon icon,Action shutdown)
     {
         tray=icon;
         quit=shutdown;
-        menu.Items.Add(check);
-        menu.Items.Add(onExit);
-        menu.Items.Add(restart);
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        check.Click+=async (_,_)=>await Check(true);
-        restart.Click+=(_,_)=>Quit(true);
-        onExit.Click+=(_,_)=>Queue(onExit.Checked);
         Application.Current.SessionEnding+=SessionEnding;
         timer.Tick+=async (_,_)=>await Check(false);
         timer.Start();
         Application.Current.Startup+=async (_,_)=>await Check(false);
     }
 
+    internal void AddTo(List<TrayItem> items)
+    {
+        items.Add(new(checkText,busy ? null : ()=>_ = Check(true)));
+        if(ready is {} update)
+        {
+            // The background check can replace the download while the popup is open.
+            items.Add(new($"Update on exit (v{update.Version})",()=>{if(ready==update)Queue(!onExit);},onExit));
+            items.Add(new($"Update now (v{update.Version}, restarts DockWM and clears layout)",
+                ()=>{if(ready==update)Quit(true);}));
+        }
+        items.Add(TrayItem.Separator);
+    }
+
     async Task Check(bool manual)
     {
         if(busy)return;
         busy=true;
-        check.Enabled=false;
-        check.Text="Checking for updates…";
+        checkText="Checking for updates…";
         try
         {
             var update=await ReleaseUpdate.Check(current,stop.Token);
             if(stop.IsCancellationRequested)return;
-            if(onExit.Checked && ready!=null)return;
+            if(onExit && ready!=null)return;
             if(ready!=null && update!=ready)
             {
-                onExit.Visible=restart.Visible=onExit.Checked=false;
+                onExit=false;
                 toast?.Dispose();
                 ready=null;
                 try { File.Delete(path!); }
@@ -64,21 +68,18 @@ internal sealed class UpdateMenu : IDisposable
             }
             if(update!=ready)
             {
-                check.Text=$"Downloading DockWM {update.Version}…";
+                checkText=$"Downloading DockWM {update.Version}…";
                 string cache=PendingUpdate.Cache;
                 var downloaded=await update.Download(cache,stop.Token);
                 if(stop.IsCancellationRequested)return;
                 path=downloaded;
                 ready=update;
-                onExit.ToolTipText=$"Install DockWM {update.Version} when DockWM closes.";
-                restart.ToolTipText=$"Install DockWM {update.Version} and reopen DockWM. Your dock layout will be cleared.";
-                onExit.Checked=false;
-                onExit.Visible=restart.Visible=true;
+                onExit=false;
             }
             toast?.Dispose();
             toast=new UpdateToast();
             toast.Show(update.Version,()=>Quit(true),()=>Queue(true),()=>
-            Notify($"DockWM {update.Version} is ready. Right-click the tray icon to update now or on exit."));
+            Notify($"DockWM {update.Version} is ready. Click the tray icon to update now or on exit."));
         }
         catch(Exception ex)
         {
@@ -89,8 +90,7 @@ internal sealed class UpdateMenu : IDisposable
         {
             if(!stop.IsCancellationRequested)
             {
-                check.Text="Check for updates";
-                check.Enabled=true;
+                checkText="Check for updates";
                 busy=false;
             }
         }
@@ -103,21 +103,21 @@ internal sealed class UpdateMenu : IDisposable
         try
         {
             PendingUpdate.Save(enabled ? ready : null);
-            onExit.Checked=enabled;
+            onExit=enabled;
             toast?.Dispose();
             Notify(enabled ? "Update scheduled for exit. Uncheck it in the tray menu to cancel." : "Scheduled update cancelled.");
         }
         catch(Exception ex)
         {
             Debug.WriteLine(ex);
-            onExit.Checked=!enabled;
+            onExit=!enabled;
             Notify("Could not save your update preference.");
         }
     }
 
     void SessionEnding(object? sender,SessionEndingCancelEventArgs args)
     {
-        if(!onExit.Checked || ready==null || path==null)return;
+        if(!onExit || ready==null || path==null)return;
         try
         {
             using var helper=Process.Start(UpdateInstaller.StartInfo(path,ready.Hash,false,ending:true));
@@ -127,7 +127,7 @@ internal sealed class UpdateMenu : IDisposable
 
     internal void Quit(bool relaunch=false)
     {
-        if((relaunch || onExit.Checked) && ready!=null && path!=null)
+        if((relaunch || onExit) && ready!=null && path!=null)
         {
             try
             {

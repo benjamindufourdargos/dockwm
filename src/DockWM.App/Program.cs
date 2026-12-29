@@ -4,6 +4,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using DockWM.Core;
+using Forms = System.Windows.Forms;
 using Rectangle = System.Drawing.Rectangle;
 using static DockWM.App.Native;
 
@@ -95,27 +96,30 @@ internal sealed partial class Program
 #else
             var title=$"DockWM v{version} (local build)";
 #endif
-            using var menu = new System.Windows.Forms.ContextMenuStrip();
-            menu.Items.Add(new System.Windows.Forms.ToolStripLabel(title));
-            menu.Items.Add("View on GitHub",null,(_,_)=>OpenRepository());
-            menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             ConfigureScreens(smoke || testShare);
-            ConfigurePresentation(menu);
-            using var icon=new System.Drawing.Icon(typeof(Program).Assembly.GetManifestResourceStream("DockWM.ico")!,System.Windows.Forms.SystemInformation.SmallIconSize);
-            using var tray = new System.Windows.Forms.NotifyIcon
+            using var menu=new TrayMenu(HighlightSelection);
+            using var icon=new System.Drawing.Icon(typeof(Program).Assembly.GetManifestResourceStream("DockWM.ico")!,Forms.SystemInformation.SmallIconSize);
+            using var tray = new Forms.NotifyIcon
             {
                 Text = "DockWM — Shift + drag",
                 Icon = icon,
-                ContextMenuStrip = menu,
                 Visible = !demoMode && !smoke
             };
 #if DOCKWM_MSI
-            using var updates=demoMode || smoke || testShare ? null : new UpdateMenu(menu,tray,()=>app.Shutdown());
-            menu.Items.Add("Quit DockWM",null,(_,_)=>{ if(updates!=null)updates.Quit(); else app.Shutdown(); });
+            using var updates=demoMode || smoke || testShare ? null : new UpdateMenu(tray,()=>app.Shutdown());
 #else
-            menu.Items.Add("Quit DockWM",null,(_,_)=>app.Shutdown());
+            UpdateMenu? updates=null;
 #endif
-            if(smoke)Console.WriteLine($"{tray.Text} | {menu.Items[0].Text} | {menu.Items[1].Text}");
+            tray.MouseClick+=(_,e)=>
+            {
+                if(e.Button is not (Forms.MouseButtons.Left or Forms.MouseButtons.Right))return;
+                var items=new List<TrayItem>{new(title),new("View on GitHub",OpenRepository),TrayItem.Separator};
+                items.AddRange(PresentationItems());
+                items.Add(TrayItem.Separator);
+                updates?.AddTo(items);
+                items.Add(new("Quit DockWM",()=>{if(updates!=null)updates.Quit();else app.Shutdown();}));
+                menu.Show(Forms.Cursor.Position,items);
+            };
             return app.Run();
         }
         finally { UnhookWinEvent(focusHook); GC.KeepAlive(focus); UnhookWinEvent(lifecycleHook); GC.KeepAlive(lifecycle); UnhookWinEvent(hook); GC.KeepAlive(callback); }

@@ -8,7 +8,6 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using DockWM.Core;
 using static DockWM.App.Native;
-using Forms=System.Windows.Forms;
 
 namespace DockWM.App;
 
@@ -25,49 +24,32 @@ internal sealed partial class Program
         Render(pane?.Area ?? default,presentation:true);
     }
 
-    void ClearHighlight(Guid? id=null)
+    void HighlightSelection(Guid? id)
     {
-        if(highlightedPane==null || (id!=null && highlightedPane!=id))return;
+        if(id is {} pane){HighlightPane(pane);return;}
+        if(highlightedPane==null)return;
         highlightedPane=null;
         if(moving==0 && floating==null)Render(default);
     }
 
-    void ConfigurePresentation(Forms.ContextMenuStrip menu)
+    List<TrayItem> PresentationItems()
     {
-        var choose=new Forms.ToolStripMenuItem("Present a pane");
-        menu.Items.Add(choose);
-        var stop=menu.Items.Add("Stop presenting",null,(_,_)=>presenter?.Close());
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Opening+=(_,_)=>
-        {
-            stop.Available=presenter!=null;
-            PopulatePresentationMenu(choose);
-        };
-        choose.DropDownClosed+=(_,_)=>ClearHighlight();
-        menu.Closed+=(_,_)=>ClearHighlight();
-    }
-
-    void PopulatePresentationMenu(Forms.ToolStripMenuItem choose)
-    {
-        ClearHighlight();
-        foreach(var old in choose.DropDownItems.Cast<Forms.ToolStripItem>().ToArray())old.Dispose();
-        choose.DropDownItems.Clear();
+        var choices=new List<TrayItem>();
         foreach(var pane in docks.Active.SelectMany(tree=>tree.Leaves))
         {
             if(pane.Active==0)continue;
             var id=pane.Id;
             var names=string.Join(" · ",pane.Tabs.Select(h=>tabNames.Get(h) ?? AppName(h))).Replace("&","&&");
-            var entry=new Forms.ToolStripMenuItem(names){Checked=presenter?.PanelId==id};
-            entry.MouseEnter+=(_,_)=>HighlightPane(id);
-            entry.MouseLeave+=(_,_)=>ClearHighlight(id);
-            entry.Click+=(_,_)=>{ClearHighlight();Present(id);};
-            choose.DropDownItems.Add(entry);
+            choices.Add(new(names,()=>Present(id),presenter?.PanelId==id,id));
         }
-        if(choose.DropDownItems.Count==0)choose.DropDownItems.Add("Hold Shift and drag a window to dock it first").Enabled=false;
+        if(choices.Count==0)choices.Add(new("Hold Shift and drag a window to dock it first"));
+        var items=new List<TrayItem>{new("Present a pane",Children:choices)};
+        if(presenter!=null)items.Add(new("Stop presenting",()=>presenter?.Close()));
+        return items;
     }
 
     [DllImport("user32.dll")]
-    static extern nint SendMessageW(nint window,int message,nint param,nint data);
+    internal static extern nint SendMessageW(nint window,int message,nint param,nint data);
 
     async Task<int> TestPresentation(nint a,nint b)
     {
@@ -226,25 +208,17 @@ internal sealed partial class Program
         output.Caption.CloseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if(presenter!=null || IsWindow(handle))return 110;
         Console.WriteLine("Pause, pane removal and closing the preview OK");
-        using var menu=new Forms.ContextMenuStrip();
-        ConfigurePresentation(menu);
-        var stop=menu.Items.Cast<Forms.ToolStripItem>().Single(item=>item.Text=="Stop presenting");
-        menu.Show(full.Location);
-        if(stop.Available)return 113;
-        menu.Close();
+        if(PresentationItems().Count!=1)return 113;
         docks.Set(screen,layout);
         Present(id,()=>taskbar);
         output=presenter!;
         if(!await WaitFor(a,2))return 114;
         var preview=output.Handle;
-        menu.Show(full.Location);
-        if(!stop.Available || !stop.Enabled)return 115;
-        stop.PerformClick();
-        menu.Close();
+        var items=PresentationItems();
+        if(items.Count!=2 || items[1].Text!="Stop presenting" || !items[0].Children![0].Checked)return 115;
+        items[1].Run!();
         if(presenter!=null || IsWindow(preview) || output.Displayed!=0 || !IsWindow(a) || !IsWindow(b))return 116;
-        menu.Show(full.Location);
-        if(stop.Available)return 117;
-        menu.Close();
+        if(PresentationItems().Count!=1)return 117;
         Console.WriteLine("Stop presenting closes only the preview and disappears from the tray menu OK");
         return 0;
     }

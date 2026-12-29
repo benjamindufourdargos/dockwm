@@ -329,6 +329,29 @@ internal sealed partial class Program
         OnWindowLifecycle(0,0x8001,h,0,0,0,0);
     }
 
+    // Simulate WM_MENUSELECT on the dedicated popup without moving the real pointer.
+    bool CheckMenuHighlight(Point point,int index,Rectangle expected)
+    {
+        using var menu=new TrayMenu(HighlightSelection);
+        using var timer=new System.Windows.Forms.Timer{Interval=80};
+        var items=PresentationItems();
+        var pane=items[0].Children![index].Pane!.Value;
+        bool correct=false;
+        timer.Tick+=(_,_)=>
+        {
+            timer.Stop();
+            var focus=GetForegroundWindow();
+            menu.TestSelection(pane);
+            correct=overlay.IsVisible && Bounds(surface)==expected && overlay.Background==PresentationFill &&
+                ((System.Windows.Controls.Border)overlay.Content).BorderBrush==System.Windows.Media.Brushes.Orange &&
+                GetForegroundWindow()==focus;
+            SendMessageW(menu.Handle,0x1f,0,0); // WM_CANCELMODE
+        };
+        timer.Start();
+        menu.Show(point,items);
+        return correct && !overlay.IsVisible && presenter==null;
+    }
+
     int Smoke(nint a,nint b,nint c,nint d)
     {
         var area=WorkArea(Frame(b).Location);
@@ -337,47 +360,26 @@ internal sealed partial class Program
         static Point Center(Rectangle r)=>new(r.Left+r.Width/2,r.Top+r.Height/2);
         var origin=Frame(a);
         Console.WriteLine($"Detected {docks.Screens.Length} display(s)");
-        using var choices=new System.Windows.Forms.ToolStripMenuItem();
-        PopulatePresentationMenu(choices);
-        if(choices.DropDownItems.Count!=1 || choices.DropDownItems[0].Enabled)return 87;
+        var choices=PresentationItems()[0].Children!;
+        if(choices.Count!=1 || choices[0].Run!=null)return 87;
         // Exercise the menu transition even when only one monitor is connected.
         var physical=docks.Screens;
         var second=new Display("test","Second",area with {X=area.Right},screen.Dpi);
         docks.Reconcile([screen,second],Restore);
         docks.Set(screen,new Pane(area,[a],a));
         // First hover in a new process, before any docking preview.
-        using(var coldMenu=new System.Windows.Forms.ContextMenuStrip())
-        {
-            ConfigurePresentation(coldMenu);
-            coldMenu.Show(Center(area));
-            var first=(System.Windows.Forms.ToolStripMenuItem)coldMenu.Items[0];
-            first.ShowDropDown();
-            var cursor=Center(first.DropDownItems[0].Bounds);
-            var foreground=GetForegroundWindow();
-            SendMessageW(first.DropDown.Handle,0x200,0,(cursor.Y<<16)|cursor.X);
-            if(!overlay.IsVisible || Bounds(surface)!=area)return 99;
-            // The real pointer remains outside this synthetic menu, so Windows
-            // may deliver MouseLeave while the first paint is processed.
-            app.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ContextIdle);
-            if(!coldMenu.Visible || !first.DropDown.Visible || GetForegroundWindow()!=foreground)
-            {
-                Console.WriteLine($"First hover: menu={coldMenu.Visible}, picker={first.DropDown.Visible}, highlight={overlay.IsVisible}, bounds={Bounds(surface)}, wanted={area}, focus preserved={GetForegroundWindow()==foreground}");
-                return 95;
-            }
-            coldMenu.Close();
-            if(overlay.IsVisible)return 96;
-            Console.WriteLine("First hover keeps the presentation menu open OK");
-        }
+        if(!CheckMenuHighlight(Center(area),0,area))return 99;
+        Console.WriteLine("First selection in native presentation menu highlights the pane OK");
         docks.Set(second,new Pane(second.Work,[b],b));
-        PopulatePresentationMenu(choices);
+        choices=PresentationItems()[0].Children!;
         var sampleName=System.Diagnostics.FileVersionInfo.GetVersionInfo(Environment.ProcessPath!).FileDescription;
         if(string.IsNullOrWhiteSpace(sampleName) || Native.AppName(a)!=sampleName || Native.AppName(b)!=sampleName)return 27;
-        if(choices.DropDownItems.Count!=2 || choices.DropDownItems[0].Text!=sampleName ||
-            choices.DropDownItems[1].Text!=sampleName ||
-            choices.DropDownItems.Cast<System.Windows.Forms.ToolStripMenuItem>().Any(item=>item.HasDropDownItems))return 88;
+        if(choices.Count!=2 || choices[0].Text!=sampleName ||
+            choices[1].Text!=sampleName ||
+            choices.Any(item=>item.Children!=null))return 88;
         docks.Reconcile([screen],Restore);
-        PopulatePresentationMenu(choices);
-        if(choices.DropDownItems.Count!=1 || choices.DropDownItems[0].Text!=sampleName)return 89;
+        choices=PresentationItems()[0].Children!;
+        if(choices.Count!=1 || choices[0].Text!=sampleName)return 89;
         Console.WriteLine($"Executable description fallback used for both sample windows: {sampleName}");
         docks.Set(screen,null);
         docks.Set(second,null);
@@ -708,34 +710,12 @@ internal sealed partial class Program
             if(actual.Location!=expected.Area.Location || actual.Width!=expected.Area.Width || actual.Height<=0)return 22;
         }
         Console.WriteLine("Two independent tab groups and tab strip positions OK");
-        PopulatePresentationMenu(choices);
-        if(choices.DropDownItems.Count!=2 || choices.DropDownItems[0].Text!=$"Work · {sampleName}" ||
-            choices.DropDownItems.Cast<System.Windows.Forms.ToolStripMenuItem>().Any(item=>item.HasDropDownItems))return 90;
+        choices=PresentationItems()[0].Children!;
+        if(choices.Count!=2 || choices[0].Text!=$"Work · {sampleName}" ||
+            choices.Any(item=>item.Children!=null))return 90;
         Console.WriteLine("Direct presentation choices on a single docked display OK");
-        using var sampleMenu=new System.Windows.Forms.ContextMenuStrip();
-        ConfigurePresentation(sampleMenu);
-        sampleMenu.Show(Center(left));
-        var picker=(System.Windows.Forms.ToolStripMenuItem)sampleMenu.Items[0];
-        picker.ShowDropDown();
-        void HoverChoice(int index)
-        {
-            var point=Center(picker.DropDownItems[index].Bounds);
-            SendMessageW(picker.DropDown.Handle,0x200,0,(point.Y<<16)|point.X);
-        }
-        var focus=GetForegroundWindow();
-        HoverChoice(0);
-        if(!overlay.IsVisible || Bounds(surface)!=left || overlay.Background!=PresentationFill ||
-           ((System.Windows.Controls.Border)overlay.Content).BorderBrush!=System.Windows.Media.Brushes.Orange)
-        {
-            Console.WriteLine($"Hover {highlightedPane}, visible={overlay.IsVisible}, bounds={Bounds(surface)}, expected={left}, fill={overlay.Background}");
-            return 91;
-        }
-        HoverChoice(1);
-        if(!overlay.IsVisible || Bounds(surface)!=right || GetForegroundWindow()!=focus || presenter!=null)return 92;
-        picker.HideDropDown();
-        sampleMenu.Close();
-        if(overlay.IsVisible)return 93;
-        Console.WriteLine("Amber menu highlight without focus or capture changes OK");
+        if(!CheckMenuHighlight(Center(left),0,left) || !CheckMenuHighlight(Center(left),1,right))return 91;
+        Console.WriteLine("Native menu highlights both panes in amber and clears on dismissal OK");
         var saved=Group(a)!;
         var gripBar=bars[a];
         var overGrip=new Point(left.Left+10,left.Top+5);
