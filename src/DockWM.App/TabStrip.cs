@@ -21,14 +21,57 @@ internal sealed partial class TabStrip : Window
             else strip.row.Resources.Remove(key);
         }));
 
+    // Fluent draws the outline inside the tab. On the active tab, transfer
+    // its thickness to padding so the fill reaches the same outer edge.
+    sealed class StackTab : TabItem
+    {
+        Border? frame;
+
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+            frame=GetTemplateChild("Border") as Border;
+            if(IsSelected)UpdateFrame();
+        }
+
+        protected override void OnSelected(RoutedEventArgs e)
+        {
+            UpdateFrame();
+            base.OnSelected(e);
+        }
+
+        protected override void OnUnselected(RoutedEventArgs e)
+        {
+            frame?.ClearValue(Border.BorderThicknessProperty);
+            frame?.ClearValue(Border.PaddingProperty);
+            base.OnUnselected(e);
+        }
+
+        void UpdateFrame()
+        {
+            if(frame==null)return;
+            var p=frame.Padding;
+            var b=frame.BorderThickness;
+            // The template can still have its initial top placement on first
+            // application. Our strip always has its open edge at the top.
+            frame.Padding=new Thickness(p.Left+b.Left,p.Top,p.Right+b.Right,p.Bottom+b.Top+b.Bottom);
+            frame.BorderThickness=new Thickness(0);
+        }
+    }
+
     readonly ObservableCollection<TabItem> items=[];
     readonly TabNames names;
     TabItem? editing;
     readonly Action<nint> select;
     readonly nint handle;
     nint active;
+    Pane? suspended;
+    bool checkAfterShow;
     System.Drawing.Rectangle paneArea;
     long revealAt,hideAt;
+    internal const int HintPixels=5;
+    const int TransparentStyle=0x20; // WS_EX_TRANSPARENT on the layered strip
+    internal bool Folded { get; private set; }
     readonly Action<nint,int> move;
     int originalIndex;
     double grabOffset;
@@ -52,6 +95,8 @@ internal sealed partial class TabStrip : Window
         move=onMove;
         movePane=onMovePane;
         InitializeComponent();
+        row.SizeChanged+=(_,_)=>{if(Folded)PositionHint();};
+        DpiChanged+=(_,e)=>{if(Folded)PositionHint(e.NewDpi.DpiScaleY);};
         SetResourceReference(AccentBrushProperty,"AccentFillColorDefaultBrush");
         SetResourceReference(InactiveBrushProperty,"SolidBackgroundFillColorQuarternaryBrush");
         row.ItemsSource=items;
@@ -82,6 +127,7 @@ internal sealed partial class TabStrip : Window
         var hover=new System.Windows.Threading.DispatcherTimer { Interval=TimeSpan.FromMilliseconds(50) };
         hover.Tick+=(_,_)=>{
             if(MovingPane && Down(0x1b)){CancelGesture();return;}
+            CheckPresentation();
             if(active==0 || !GetCursorPos(out var cursor))return;
             UpdateHover(cursor,Down(1),Environment.TickCount64,Down(0x10));
         };
@@ -89,13 +135,54 @@ internal sealed partial class TabStrip : Window
         hover.Start();
     }
 
-    public void Suspend()
+    internal static bool CanShow(Pane pane)=>!IsIconic(pane.Active) &&
+        (!IsZoomed(pane.Active) || WindowFit.Close(Frame(pane.Active),pane.Area));
+
+    public void Suspend(Pane pane)
     {
+        suspended=pane;
         EndRename(false);
         CancelGesture();
         active=0;
         revealAt=0;
         Hide();
+    }
+
+    internal void CheckPresentation()
+    {
+        if(suspended is {} pane && IsWindowVisible(pane.Active) && CanShow(pane))
+            ShowPane(pane);
+        if(active==0 || !IsVisible || MovingPane)return;
+        // A drop can finish before the browser and WPF finish positioning their
+        // windows. Recheck once on the next tick without waiting for a focus event.
+        if(checkAfterShow)
+        {
+            checkAfterShow=false;
+            Present(true);
+        }
+        else SyncForeground(GetForegroundWindow());
+    }
+
+    // Slide the native tabs inside the transparent window. Its top edge clips
+    // the rest, so nothing can spill into another pane or display.
+    void PositionHint(double? scale=null)
+    {
+        double visible=HintPixels/(scale ?? VisualTreeHelper.GetDpi(this).DpiScaleY);
+        row.RenderTransform=new TranslateTransform(0,visible-row.ActualHeight);
+    }
+
+    void Fold(bool folded)
+    {
+        if(Folded==folded)return;
+        Folded=folded;
+        var style=Style(handle,-20);
+        SetStyle(handle,-20,folded ? style|TransparentStyle : style & ~TransparentStyle);
+        if(folded)
+        {
+            grip.Visibility=Visibility.Collapsed;
+            PositionHint();
+        }
+        else row.ClearValue(RenderTransformProperty);
     }
 
     // Use the physical coordinates and modifier state recorded for this
@@ -146,16 +233,16 @@ internal sealed partial class TabStrip : Window
             var h=(nint)item.Tag;
             if(!IsIconic(h) && !IsZoomed(h))Place(h,floating);
         }
-        SetWindowPos(handle,0,floating.Left,floating.Top,0,0,0x211);
         if(first)
         {
-            // Keep the selected app visible over the destination without
-            // taking keyboard focus from the captured strip.
-            SetWindowPos(grabbed,handle,0,0,0,0,0x213);
+            // Never insert an app relative to a topmost strip. That would
+            // promote the app itself into the topmost band.
+            SetWindowPos(grabbed,0,0,0,0,0,0x213);
             foreach(var item in items)
                 if((nint)item.Tag!=grabbed && !IsIconic((nint)item.Tag))
                     SetWindowPos((nint)item.Tag,grabbed,0,0,0,0,0x213);
         }
+        SetWindowPos(handle,0,floating.Left,floating.Top,0,0,0x211);
         Width=floating.Width/VisualTreeHelper.GetDpi(this).DpiScaleX;
         movePane(grabbed,cursor,false);
     }
@@ -183,15 +270,15 @@ internal sealed partial class TabStrip : Window
             else if(!IsMouseCaptured)TrackPane(cursor);
             return;
         }
-        if(pressed==0)grip.Visibility=shift && (!buttonDown || grip.IsMouseOver)
+        if(pressed==0 && !Folded)grip.Visibility=shift && (!buttonDown || grip.IsMouseOver)
             ? Visibility.Visible : Visibility.Collapsed;
         bool shortcut=shift && !buttonDown;
-        int height=IsVisible ? Native.Bounds(handle).Height : 6;
+        int height=Folded ? 6 : Native.Bounds(handle).Height;
         if(shortcut)height=Math.Max(height,120);
         bool inside=paneArea.Contains(cursor) && cursor.Y<paneArea.Top+height;
         var root=inside ? GetAncestor(WindowFromPoint(cursor),2) : 0;
         bool over=root==handle || root==active;
-        if(IsMouseCaptured || (IsVisible && over))
+        if(IsMouseCaptured || (!Folded && over))
         {
             hideAt=now+300;
             return;
@@ -199,7 +286,7 @@ internal sealed partial class TabStrip : Window
         if(!over || buttonDown)
         {
             revealAt=0;
-            if(IsVisible && now>=hideAt)Hide();
+            if(now>=hideAt)Fold(true);
             return;
         }
         if(revealAt==0)revealAt=now+150;
@@ -207,6 +294,8 @@ internal sealed partial class TabStrip : Window
            (IsZoomed(active) && !WindowFit.Close(Frame(active),paneArea)))return;
         revealAt=0;
         hideAt=now+300;
+        Fold(false);
+        grip.Visibility=shortcut ? Visibility.Visible : Visibility.Collapsed;
         Present(true);
     }
 
@@ -335,7 +424,7 @@ internal sealed partial class TabStrip : Window
         Activate();
         editor.Focus();
         editor.SelectAll();
-        editor.LostKeyboardFocus+=(_,_)=>{if(editing==tab)EndRename(false);};
+        editor.LostKeyboardFocus+=(_,_)=>{if(tab.Header==editor)EndRename(false);};
     }
 
     void EndRename(bool save)
@@ -352,10 +441,12 @@ internal sealed partial class TabStrip : Window
 
     public void ShowPane(Pane pane)
     {
+        suspended=null;
         bool changed=!items.Select(tab=>(nint)tab.Tag).SequenceEqual(pane.Tabs);
         if(changed || active!=pane.Active)EndRename(false);
         if(changed)
         {
+            Fold(false);
             hideAt=Environment.TickCount64+1200;
             revealAt=0;
             ResetGesture();
@@ -363,12 +454,13 @@ internal sealed partial class TabStrip : Window
             items.Clear();
             foreach(var h in pane.Tabs)
             {
-                var tab=new TabItem {
+                var tab=new StackTab {
                     Header=names.Get(h) ?? Native.AppName(h),HeaderTemplate=(DataTemplate)Resources["TabLabel"],
                     Tag=h,ToolTip=Native.Title(h),Padding=new Thickness(0),
                     MinWidth=0,MinHeight=0,HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch,
                     Cursor=System.Windows.Input.Cursors.Hand
                 };
+                tab.SetResourceReference(StyleProperty,typeof(TabItem));
                 tab.SetResourceReference(BorderBrushProperty,"AccentFillColorDefaultBrush");
                 tab.ToolTipOpening+=(_,_)=>tab.ToolTip=Native.Title(h);
                 tab.PreviewMouseDoubleClick+=(_,e)=>{
@@ -387,13 +479,33 @@ internal sealed partial class TabStrip : Window
             }
         }
         bool refresh=active!=pane.Active || !IsVisible;
+        if(refresh || paneArea!=pane.Area)checkAfterShow=true;
         if(active!=pane.Active)
         {
             active=pane.Active;
             row.SelectedIndex=IndexOf(active);
         }
         paneArea=pane.Area;
-        if(changed || IsVisible)Present(refresh);
+        Present(refresh);
+    }
+
+    // Keep only the foreground stack pinned. Repeated clicks in the same
+    // application do not require any further z-order changes.
+    internal void SyncForeground(nint foreground)
+    {
+        if(!IsVisible || active==0 || MovingPane)return;
+        bool pin=foreground==active || foreground==handle;
+        // Windows can change the HWND's actual band independently of WPF.
+        if(((Style(handle,-20)&8)!=0)==pin)return;
+        SetWindowPos(handle,pin ? -1 : -2,0,0,0,0,0x213);
+        if(!pin)PositionAbovePane();
+    }
+
+    void PositionAbovePane()
+    {
+        var above=Native.GetWindow(active,3); // GW_HWNDPREV
+        if(above!=0 && (Style(above,-20)&8)!=0)above=0;
+        if(above!=handle)SetWindowPos(handle,above,0,0,0,0,0x213);
     }
 
     void Present(bool refresh)
@@ -403,11 +515,9 @@ internal sealed partial class TabStrip : Window
             Width=paneArea.Width/VisualTreeHelper.GetDpi(this).DpiScaleX;
             Show();
         }
-        // Sit immediately above this application, below unrelated foreground windows.
-        var above=Native.GetWindow(active,3); // GW_HWNDPREV
-        if(above!=0 && (Style(above,-20)&8)!=0)above=0; // Stay out of the topmost band.
-        // Move without sizing. WPF measures the themed headers on the target monitor.
-        SetWindowPos(handle,above,paneArea.X,paneArea.Y,0,0,above==handle ? 0x215u : 0x211u);
+        SyncForeground(GetForegroundWindow());
+        if((Style(handle,-20)&8)==0)PositionAbovePane();
+        SetWindowPos(handle,0,paneArea.X,paneArea.Y,0,0,0x215);
         Width=paneArea.Width/VisualTreeHelper.GetDpi(this).DpiScaleX;
         if(refresh)
         {

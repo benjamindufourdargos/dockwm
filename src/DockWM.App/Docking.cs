@@ -37,8 +37,9 @@ internal sealed partial class Program
 
     void OnFocus(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
     {
-        if(h==0 || h!=GetForegroundWindow() || (displayDelay.IsEnabled && checksRemaining==3) ||
-           bars.Values.Any(b=>b.MovingPane))return;
+        if(h==0 || h!=GetForegroundWindow())return;
+        foreach(var strip in bars.Values)strip.SyncForeground(h);
+        if((displayDelay.IsEnabled && checksRemaining==3) || bars.Values.Any(b=>b.MovingPane))return;
         if(Group(h)?.Find(h) is not {} pane)return;
         if(pane.HasTabs)SelectTab(h,false);
         else if(!IsIconic(h) && !IsZoomed(h) && h!=moving && !WindowFit.Close(Frame(h),pane.Content))
@@ -149,8 +150,7 @@ internal sealed partial class Program
             keep.Add(key);
             if(!bars.TryGetValue(key,out var strip))
                 bars[key]=strip=new TabStrip(tabNames,h=>SelectTab(h,true),MoveTab,MovePane);
-            if(IsIconic(pane.Active) || (IsZoomed(pane.Active) && !WindowFit.Close(Frame(pane.Active),pane.Area)))
-            {strip.Suspend();continue;}
+            if(!TabStrip.CanShow(pane)){strip.Suspend(pane);continue;}
             // Inactive tabs stay behind the active window. No process is hidden or suspended.
             foreach(var h in pane.Tabs)
                 if(h!=pane.Active && !IsIconic(h))SetWindowPos(h,pane.Active,0,0,0,0,0x213);
@@ -498,19 +498,36 @@ internal sealed partial class Program
         if(!Dock(a,Center(area),area) || !Dock(b,Center(area),area))return 45;
         var stack=bars[a].row;
         bars[a].UpdateLayout();
+        SetForegroundWindow(c);
         if(!Dock(c,Center(area),area))return 46;
         var added=(System.Windows.Controls.TabItem)stack.Items[2];
         if(!added.IsSelected || !added.IsVisible || added.ActualWidth<=0 || !added.IsArrangeValid)return 47;
-        static bool AccentBorder(System.Windows.Controls.TabItem tab)
+        var newBar=bars[a];
+        var newHandle=new System.Windows.Interop.WindowInteropHelper(newBar).Handle;
+        bool VisibleAfterDrop()=>GetForegroundWindow()==c && (Style(newHandle,-20)&8)!=0 &&
+            IsWindowVisible(newHandle) && !newBar.Folded && Bounds(newHandle).Location==area.Location;
+        if(!VisibleAfterDrop())return 123;
+        // Simulate a late change to native z-order without sending a focus event.
+        SetWindowPos(newHandle,-2,area.Left+12,area.Top+10,0,0,0x211);
+        SetWindowPos(c,0,0,0,0,0,0x213);
+        newBar.CheckPresentation();
+        if(!VisibleAfterDrop())return 124;
+        newBar.Suspend(Group(c)!.Find(c)!);
+        newBar.CheckPresentation();
+        if(!VisibleAfterDrop())return 125;
+        Console.WriteLine("Newly stacked foreground window shows tabs before any focus switch OK");
+        static bool ExpectedBorder(System.Windows.Controls.TabItem tab)
         {
             var border=tab.Template.FindName("Border",tab) as System.Windows.Controls.Border;
-            return border?.RenderSize==tab.RenderSize && border.BorderBrush==tab.FindResource("AccentFillColorDefaultBrush");
+            if(border==null || border.RenderSize!=tab.RenderSize)return false;
+            return tab.IsSelected ? border.BorderThickness==new System.Windows.Thickness(0) :
+                border.BorderThickness.Bottom>0 && border.BorderBrush==tab.FindResource("AccentFillColorDefaultBrush");
         }
-        if(AccentBorder(added))return 109;
+        if(!ExpectedBorder(added))return 109;
         SelectTab(a,true);
         if(added.IsSelected || stack.SelectedIndex!=0)return 48;
-        if(!AccentBorder(added) || AccentBorder((System.Windows.Controls.TabItem)stack.Items[0]))return 110;
-        Console.WriteLine("Native accent border follows inactive tabs OK");
+        if(stack.Items.Cast<System.Windows.Controls.TabItem>().Any(t=>!ExpectedBorder(t) || t.ActualHeight!=added.ActualHeight))return 110;
+        Console.WriteLine($"Inactive outlines and equal tab heights ({added.ActualHeight} DIPs) OK");
         var firstTab=(System.Windows.Controls.TabItem)stack.Items[0];
         bool EditLabel(string expected,string replacement,System.Windows.Input.Key key)
         {
@@ -550,22 +567,76 @@ internal sealed partial class Program
         if(Group(d)!.Find(d)!.Active!=c)return 16;
         var strip=bars[c];
         var now=Environment.TickCount64+2000;
-        var edge=new Point(low.Left+50,low.Top+4);
+        var edge=new Point(low.Left+30,low.Top+1);
         strip.UpdateHover(Center(low),false,now);
-        if(strip.IsVisible || Frame(c)!=low || Frame(d)!=low)return 50;
+        if(!strip.IsVisible || !strip.Folded || Frame(c)!=low || Frame(d)!=low)return 50;
+        var stripHandle=new System.Windows.Interop.WindowInteropHelper(strip).Handle;
+        if((Style(stripHandle,-20)&0x20)==0)return 117;
+        // Simulate repeated raises without a focus event, then activate another window.
+        bool KeepsOrder()
+        {
+            var bounds=Bounds(stripHandle);
+            if(GetForegroundWindow()!=c || (Style(stripHandle,-20)&8)==0)return false;
+            for(int i=0;i<3;i++)
+                if(!SetWindowPos(c,0,0,0,0,0,0x213) || (Style(stripHandle,-20)&8)==0)return false;
+            var freeWindow=Sample("Free window","Cover tabs",100,100,480,320);
+            var cover=new Rectangle(low.Left-40,low.Top-40,480,320);
+            if(FitAndPlace(new Pane(cover,[freeWindow],freeWindow),null)==null)return false;
+            SetForegroundWindow(freeWindow);
+            OnFocus(0,3,freeWindow,0,0,0,0);
+            if((Style(stripHandle,-20)&8)!=0 || GetForegroundWindow()!=freeWindow || GetWindow(c,3)!=stripHandle ||
+               GetAncestor(WindowFromPoint(edge),2)!=freeWindow)return false;
+            CloseSample(freeWindow);
+            SelectTab(c,true);
+            return GetForegroundWindow()==c && Bounds(stripHandle)==bounds && Frame(c)==low;
+        }
+        if(!KeepsOrder() || !strip.Folded)return 121;
+        // Check the actual WPF pixels, including the native theme's bottom margin.
+        strip.UpdateLayout();
+        var hintDpi=System.Windows.Media.VisualTreeHelper.GetDpi(strip);
+        var hintSize=Bounds(stripHandle).Size;
+        var hint=new System.Windows.Media.Imaging.RenderTargetBitmap(hintSize.Width,hintSize.Height,
+            96*hintDpi.DpiScaleX,96*hintDpi.DpiScaleY,System.Windows.Media.PixelFormats.Pbgra32);
+        hint.Render((System.Windows.Media.Visual)strip.Content);
+        var pixels=new int[hintSize.Width*hintSize.Height];
+        hint.CopyPixels(pixels,hintSize.Width*4,0);
+        foreach(System.Windows.Controls.TabItem tab in strip.row.Items)
+        {
+            var center=tab.TranslatePoint(new System.Windows.Point(tab.ActualWidth/2,0),strip);
+            int x=(int)(center.X*hintDpi.DpiScaleX);
+            if(tab.IsSelected && Enumerable.Range(1,TabStrip.HintPixels-1).Any(y=>pixels[y*hintSize.Width+x]!=pixels[x]))
+            {
+                Console.WriteLine($"Active fill: {string.Join(", ",Enumerable.Range(0,TabStrip.HintPixels).Select(y=>pixels[y*hintSize.Width+x].ToString("X8")))}");
+                return 120;
+            }
+            if(Enumerable.Range(0,TabStrip.HintPixels).Any(y=>pixels[y*hintSize.Width+x]==0))return 119;
+        }
+        var rows=pixels.Chunk(hintSize.Width).Select(line=>line.Any(pixel=>pixel!=0)).ToArray();
+        if(rows.Take(TabStrip.HintPixels).Count(x=>x)!=TabStrip.HintPixels || rows.Skip(TabStrip.HintPixels).Any(x=>x))
+        {
+            Console.WriteLine($"Unexpected folded tab rows: {string.Concat(rows.Select(x=>x ? '#' : '.'))}");
+            return 118;
+        }
+        Console.WriteLine($"{TabStrip.HintPixels} visible pixel rows at {hintDpi.PixelsPerInchY} DPI, click-through enabled OK");
         strip.UpdateHover(edge,true,now+200);
         strip.UpdateHover(edge,false,now+400);
-        if(strip.IsVisible)return 51;
+        if(!strip.Folded)return 51;
         strip.UpdateHover(edge,false,now+600);
-        if(!strip.IsVisible || Frame(c)!=low)return 52;
+        if(strip.Folded || (Style(stripHandle,-20)&0x20)!=0 || Frame(c)!=low)
+        {
+            Console.WriteLine($"Hover failed: folded={strip.Folded}, sample under pointer={GetAncestor(WindowFromPoint(edge),2)==c}");
+            return 52;
+        }
         var near=edge with { Y=low.Top+60 };
+        if(!KeepsOrder() || strip.Folded)return 122;
+        Console.WriteLine("Folded and open tabs stay above their window without taking focus or covering other apps OK");
         strip.UpdateHover(Center(low),false,now+950);
         strip.UpdateHover(near,true,now+960,shift:true);
-        if(strip.IsVisible)return 54;
+        if(!strip.Folded)return 54;
         strip.UpdateHover(near,false,now+970,shift:true);
-        if(!strip.IsVisible)return 55;
+        if(strip.Folded || !strip.grip.IsVisible)return 55;
         Console.WriteLine("Shift reveals nearby tabs immediately without interrupting window drags OK");
-        Console.WriteLine("Full-height panes, delayed tab reveal and auto-hide OK");
+        Console.WriteLine("Click-through tab hint, full-height panes and delayed reveal OK");
         strip.UpdateLayout();
         var midpoint=strip.ActualHeight/2;
         var control=strip.row;
@@ -763,7 +834,8 @@ internal sealed partial class Program
         if(bars.Count!=0 || Frame(a)!=left)return 24;
         var survivor=Group(a)!.Find(a)!.Id;
         var reopened=Sample("E   •   Reopened","Reopened tab",100,100,480,320);
-        var reopenedBounds=Rectangle.Inflate(left,-left.Width/25,-left.Height/25);
+        // About 74% of the pane, below the stricter initial detection threshold.
+        var reopenedBounds=Rectangle.Inflate(left,-left.Width*7/100,-left.Height*7/100);
         if(FitAndPlace(new Pane(reopenedBounds,[reopened],reopened),null)==null ||
            Frame(reopened)==left)return 97;
         opening[reopened]=Environment.TickCount64-500;

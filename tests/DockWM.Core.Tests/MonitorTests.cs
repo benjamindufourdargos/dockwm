@@ -133,19 +133,29 @@ public class MonitorTests
     }
 
     [Theory]
-    [InlineData(0,0,640,500,true)]
-    [InlineData(0,0,639,500,false)]
-    [InlineData(0,0,1000,500,true)]
-    [InlineData(0,0,1001,500,false)]
-    [InlineData(160,0,800,500,true)]
-    [InlineData(161,0,800,500,false)]
-    [InlineData(80,60,800,500,false)]
+    [InlineData(0,0,560,500,true)]
+    [InlineData(0,0,559,500,false)]
+    [InlineData(0,0,1142,500,true)]
+    [InlineData(0,0,1143,500,false)]
+    [InlineData(240,0,800,500,true)]
+    [InlineData(241,0,800,500,false)]
+    [InlineData(160,70,800,500,false)]
     [InlineData(0,0,0,500,false)]
-    public void AutoAttachRequiresEightyPercentOfBothAreas(int x,int y,int width,int height,bool matches)
+    public void AutoAttachRequiresSeventyPercentOfBothAreas(int x,int y,int width,int height,bool matches)
     {
         var pane=new Pane(new(-800,0,800,500),[1],1);
         var next=LayoutDetection.Attach(pane,2,new(-800+x,y,width,height),true,null);
         Assert.Equal(matches,next!=null);
+    }
+
+    [Fact]
+    public void DetectionKeepsStricterThresholdThanOpening()
+    {
+        var frame=new Rectangle(50,45,1500,360);
+        Assert.Null(LayoutDetection.Detect(Main.Work,[(1,frame)]));
+        var tree=LayoutDetection.Detect(Main.Work,[(1,frame),(2,new(0,0,1600,450))])!;
+        Assert.Null(tree.Find(1));
+        Assert.NotNull(LayoutDetection.Attach(tree,1,frame,true,null));
     }
 
     [Fact]

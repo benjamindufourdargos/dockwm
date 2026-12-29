@@ -4,12 +4,18 @@ namespace DockWM.Core;
 
 public static class LayoutDetection
 {
+    const decimal OpeningCoverage=0.70m;
+    const decimal DetectionCoverage=0.80m;
+
     // Reopening an app must never split or resize an existing pane.
     public static PanelNode? Attach(PanelNode tree,nint window,Rectangle frame,bool foreground,Guid? presenting)
+        =>Attach(tree,window,frame,foreground,presenting,OpeningCoverage);
+
+    static PanelNode? Attach(PanelNode tree,nint window,Rectangle frame,bool foreground,Guid? presenting,decimal coverage)
     {
         if(window==0 || tree.Find(window)!=null)return null;
-        // Disjoint panes cannot both cover 80% of the same window.
-        var target=tree.Leaves.FirstOrDefault(p=>Matches(frame,p.Area));
+        // Both thresholds exceed half, so at most one pane can match.
+        var target=tree.Leaves.FirstOrDefault(p=>Matches(frame,p.Area,coverage));
         if(target==null || target.Id==presenting)return null;
         return tree.Edit(target.Active,p=>p.Id!=target.Id ? p : p with {
             Tabs=[..p.Tabs,window],
@@ -17,13 +23,13 @@ public static class LayoutDetection
         });
     }
 
-    static bool Matches(Rectangle frame,Rectangle pane)
+    static bool Matches(Rectangle frame,Rectangle pane,decimal coverage)
     {
         var overlap=Rectangle.Intersect(frame,pane);
         if(overlap.Width<=0 || overlap.Height<=0)return false;
         long shared=(long)overlap.Width*overlap.Height;
-        return shared>=0.8m*frame.Width*frame.Height &&
-               shared>=0.8m*pane.Width*pane.Height;
+        return shared>=coverage*frame.Width*frame.Height &&
+               shared>=coverage*pane.Width*pane.Height;
     }
 
     // Input is in foreground-first order.
@@ -111,13 +117,13 @@ public static class LayoutDetection
                 {
                     var halves=new Branch(work,across,new Pane(work,[],0),new Pane(work,[],0))
                         .Divide(work,(across ? work.Width : work.Height)/2);
-                    if(!halves.Leaves.Any(p=>Matches(pane.Area,p.Area)))continue;
+                    if(!halves.Leaves.Any(p=>Matches(pane.Area,p.Area,DetectionCoverage)))continue;
                     full=halves;
                     break;
                 }
             }
             if(full==null)continue;
-            foreach(var h in pane.Tabs)full=Attach(full,h,pane.Area,false,null) ?? full;
+            foreach(var h in pane.Tabs)full=Attach(full,h,pane.Area,false,null,DetectionCoverage) ?? full;
         }
         return full;
     }

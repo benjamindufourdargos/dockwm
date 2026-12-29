@@ -74,7 +74,7 @@ You can dock apps that are already open. To quit, press **Ctrl + C** or right-cl
 
 ## Mouse controls
 
-DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab to its title. Use the scroll arrows when the tabs no longer fit on one line. Starting with 0.1.3, the space around the tabs is transparent. Windows behind it remain visible and clickable. Inactive tabs have a neutral background and a thin outline in the Windows accent color. The active tab uses a solid accent fill and a semibold label. Dragging a tab moves it immediately without switching to it.
+DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab to its title. Use the scroll arrows when the tabs no longer fit on one line. Starting with 0.1.3, the space around the tabs is transparent. Windows behind it remain visible and clickable. Inactive tabs have a neutral background and a thin accent outline inside their edges. The active tab has a solid accent fill and a semibold label. Dragging a tab moves it immediately without switching to it.
 
 | Action | Gesture |
 | --- | --- |
@@ -84,7 +84,7 @@ DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab 
 | Add a tab | Shift-drag a window to the center of an occupied pane. |
 | Cancel a drop | Release Shift before releasing the mouse button. |
 | Resize neighboring panes | Drag a shared edge without Shift. |
-| Show tabs | Hold **Shift** anywhere in the top 120 pixels of a stacked pane, or hover briefly over its top edge. Tabs overlay the window and hide when you move away. The window keeps its full height. |
+| Show tabs | Hover briefly over the top edge of a stack or hold **Shift** within its top 120 pixels. The tabs stay above their stack and below unrelated foreground windows. When you move away, only the bottom five pixels remain visible. Clicks pass through this strip and the window keeps its full height. |
 | Identify a window | Tabs and the presentation menu prefer your custom label, then the Windows app catalog name matched by app ID or an unambiguous direct shortcut. Fallbacks are the file description, product name and process name, in that order. Hover over a tab to see the current window title. |
 | Rename a tab | Double-click a tab to edit its current window title or your previous label. Press Enter to save, Esc to cancel, or clear the field and press Enter to restore the app name. The label follows the window across panes until the window or DockWM closes. |
 | Reorder tabs | Drag a tab along its strip. Press Esc or release outside the strip to cancel. |
@@ -108,13 +108,13 @@ By default, DockWM checks each display at startup and newly connected displays w
 
 If the layout is incomplete, DockWM starts with windows touching three edges, then two, then one. It preserves their dimensions where possible, closes small gaps at the outer edges and leaves unused space available for drops. A window covering all four edges, including a maximized window, creates a single full-size dock only if no more specific dock exists. A maximized window stays maximized until you split that dock.
 
-Windows away from the edges can still match a recognized pane or a half-screen area under the 80% rule below. Identical frames become tabs with the frontmost window selected. Minimized, topmost and tool windows are excluded. Ambiguous arrangements may be skipped. Ordinary dragging never triggers edge detection.
+When reconstructing a layout, windows away from the edges must overlap a recognized pane or half-screen area by at least 80% of both areas. Identical frames become tabs with the frontmost window selected. Minimized, topmost and tool windows are excluded. Ambiguous arrangements may be skipped. Ordinary dragging never triggers edge detection.
 
-When a window opens, DockWM checks whether it covers at least 80% of an existing pane and at least 80% of the window lies inside that pane. If both conditions hold, DockWM fits only the new window to the pane, filling an empty pane or joining the existing tabs. Other windows stay in place. DockWM skips the pane selected for presentation and does not remember placements by app.
+When a window opens, DockWM checks whether it covers at least 70% of an existing pane and at least 70% of the window lies inside that pane. If both conditions hold, DockWM fits only the new window to the pane, filling an empty pane or joining the existing tabs. Other windows stay in place. DockWM skips the pane selected for presentation and does not remember placements by app.
 
 DockWM respects an earlier choice to disable automatic detection. Quitting discards all layouts, including sleeping ones.
 
-After a display change, DockWM waits for Windows to finish restoring positions. It checks newly visible or repositioned floating windows against existing panes using the same 80% rule. Windows you moved or resized during these checks stay under your control.
+After a display change, DockWM waits for Windows to finish restoring positions. It checks newly visible or repositioned floating windows against existing panes using the same 70% rule. Windows you moved or resized during these checks stay under your control.
 
 ## Present one pane in Teams
 
