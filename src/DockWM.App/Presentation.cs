@@ -52,7 +52,7 @@ internal sealed partial class Program
         {
             if(pane.Active==0)continue;
             var id=pane.Id;
-            var names=string.Join(" · ",pane.Tabs.Select(AppName)).Replace("&","&&");
+            var names=string.Join(" · ",pane.Tabs.Select(h=>tabNames.Get(h) ?? AppName(h))).Replace("&","&&");
             var entry=new Forms.ToolStripMenuItem($"{++number}. {names}"){Checked=presenter?.PanelId==id};
             entry.MouseEnter+=(_,_)=>HighlightPane(id);
             entry.MouseLeave+=(_,_)=>ClearHighlight(id);

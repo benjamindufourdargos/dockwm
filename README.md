@@ -85,6 +85,8 @@ DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab 
 | Cancel a drop | Release Shift before releasing the mouse button. |
 | Resize neighboring panes | Drag a shared edge without Shift. |
 | Show tabs | Hold **Shift** anywhere in the top 120 pixels of a stacked pane, or hover briefly over its top edge. Tabs overlay the window and hide when you move away. The window keeps its full height. |
+| Identify a window | Tabs and the presentation menu prefer your custom label, then the Windows app catalog name matched by app ID or an unambiguous direct shortcut. Fallbacks are the file description, product name and process name, in that order. Hover over a tab to see the current window title. |
+| Rename a tab | Double-click a tab to edit its current window title or your previous label. Press Enter to save, Esc to cancel, or clear the field and press Enter to restore the app name. The label follows the window across panes until the window or DockWM closes. |
 | Reorder tabs | Drag a tab along its strip. Press Esc or release outside the strip to cancel. |
 | Move a whole stack | Hold Shift to reveal the six-dot grip on the left of the tab strip. Drag the grip to a pane or another display. Release the mouse button first. |
 | Merge stacks | Drop the grip in the center of another pane. The incoming tabs follow the existing tabs in their original order. The incoming selection stays active. |

@@ -47,6 +47,7 @@ internal sealed partial class Program
 
     int Run(bool demoMode,bool smoke,bool testShare)
     {
+        LoadAppCatalog();
         surface=new WindowInteropHelper(overlay).EnsureHandle();
         // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT
         SetStyle(surface,-20,Style(surface,-20)|0x080000A0);

@@ -22,6 +22,8 @@ internal sealed partial class TabStrip : Window
         }));
 
     readonly ObservableCollection<TabItem> items=[];
+    readonly TabNames names;
+    TabItem? editing;
     readonly Action<nint> select;
     readonly nint handle;
     nint active;
@@ -42,9 +44,10 @@ internal sealed partial class TabStrip : Window
     System.Drawing.Point? lastPointer;
     internal bool MovingPane=>grabbed!=0;
 
-    public TabStrip(Action<nint> onSelect,Action<nint,int> onMove,
+    public TabStrip(TabNames names,Action<nint> onSelect,Action<nint,int> onMove,
         Action<nint,System.Drawing.Point?,bool> onMovePane)
     {
+        this.names=names;
         select=onSelect;
         move=onMove;
         movePane=onMovePane;
@@ -63,8 +66,16 @@ internal sealed partial class TabStrip : Window
             if(pressed!=0)EndGesture(e.GetPosition(row));
         };
         LostMouseCapture+=(_,_)=>{if(!MovingPane)CancelGesture();};
-        PreviewKeyDown+=(_,e)=>{if(e.Key==System.Windows.Input.Key.Escape)CancelGesture();};
-        Deactivated+=(_,_)=>{if(!MovingPane)CancelGesture();};
+        PreviewKeyDown+=(_,e)=>{
+            if(editing!=null && e.Key is System.Windows.Input.Key.Enter or System.Windows.Input.Key.Escape)
+            {
+                e.Handled=true;
+                EndRename(e.Key==System.Windows.Input.Key.Enter);
+                if(active!=0)SetForegroundWindow(active);
+            }
+            else if(e.Key==System.Windows.Input.Key.Escape)CancelGesture();
+        };
+        Deactivated+=(_,_)=>{EndRename(false);if(!MovingPane)CancelGesture();};
         handle=new WindowInteropHelper(this).EnsureHandle();
         HwndSource.FromHwnd(handle)!.AddHook(GripMessage);
         SetStyle(handle,-20,Style(handle,-20)|0x80);
@@ -80,6 +91,7 @@ internal sealed partial class TabStrip : Window
 
     public void Suspend()
     {
+        EndRename(false);
         CancelGesture();
         active=0;
         revealAt=0;
@@ -161,6 +173,7 @@ internal sealed partial class TabStrip : Window
 
     internal void UpdateHover(System.Drawing.Point cursor,bool buttonDown,long now,bool shift=false)
     {
+        if(editing!=null)return;
         // Crossing displays can break WPF capture. Continue tracking the
         // physical button until release, even when the pointer leaves the HWND.
         if(MovingPane)
@@ -301,9 +314,46 @@ internal sealed partial class TabStrip : Window
         if(IsMouseCaptured)ReleaseMouseCapture();
     }
 
+    void BeginRename(TabItem tab)
+    {
+        CancelGesture();
+        EndRename(false);
+        var h=(nint)tab.Tag;
+        var editor=new TextBox {
+            Text=names.Get(h) ?? Native.Title(h),
+            Width=Math.Clamp(row.ActualWidth-90,60,320),
+            Padding=new Thickness(3,0,3,0),MinHeight=0,
+            VerticalContentAlignment=VerticalAlignment.Center
+        };
+        editing=tab;
+        grip.Visibility=Visibility.Collapsed;
+        ToolTipService.SetIsEnabled(tab,false);
+        tab.HeaderTemplate=null;
+        tab.Header=editor;
+        UpdateLayout();
+        editor.BringIntoView();
+        Activate();
+        editor.Focus();
+        editor.SelectAll();
+        editor.LostKeyboardFocus+=(_,_)=>{if(editing==tab)EndRename(false);};
+    }
+
+    void EndRename(bool save)
+    {
+        if(editing is not { Header:TextBox editor } tab)return;
+        editing=null;
+        var h=(nint)tab.Tag;
+        if(save)names.Set(h,editor.Text);
+        tab.Header=names.Get(h) ?? Native.AppName(h);
+        tab.HeaderTemplate=(DataTemplate)Resources["TabLabel"];
+        ToolTipService.SetIsEnabled(tab,true);
+        hideAt=Environment.TickCount64+1200;
+    }
+
     public void ShowPane(Pane pane)
     {
         bool changed=!items.Select(tab=>(nint)tab.Tag).SequenceEqual(pane.Tabs);
+        if(changed || active!=pane.Active)EndRename(false);
         if(changed)
         {
             hideAt=Environment.TickCount64+1200;
@@ -314,14 +364,25 @@ internal sealed partial class TabStrip : Window
             foreach(var h in pane.Tabs)
             {
                 var tab=new TabItem {
-                    Header=Native.AppName(h),HeaderTemplate=(DataTemplate)Resources["TabLabel"],
+                    Header=names.Get(h) ?? Native.AppName(h),HeaderTemplate=(DataTemplate)Resources["TabLabel"],
                     Tag=h,ToolTip=Native.Title(h),Padding=new Thickness(0),
                     MinWidth=0,MinHeight=0,HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch,
                     Cursor=System.Windows.Input.Cursors.Hand
                 };
                 tab.SetResourceReference(BorderBrushProperty,"AccentFillColorDefaultBrush");
+                tab.ToolTipOpening+=(_,_)=>tab.ToolTip=Native.Title(h);
+                tab.PreviewMouseDoubleClick+=(_,e)=>{
+                    if(editing==tab || e.ChangedButton!=System.Windows.Input.MouseButton.Left)return;
+                    e.Handled=true;
+                    BeginRename(tab);
+                };
                 // Delay selection until mouse-up so dragging an inactive tab never activates it.
-                tab.PreviewMouseLeftButtonDown+=(_,e)=>{e.Handled=true;BeginGesture(h,e.GetPosition(row));};
+                tab.PreviewMouseLeftButtonDown+=(_,e)=>{
+                    if(editing==tab)return;
+                    e.Handled=true;
+                    EndRename(false);
+                    BeginGesture(h,e.GetPosition(row));
+                };
                 items.Add(tab);
             }
         }

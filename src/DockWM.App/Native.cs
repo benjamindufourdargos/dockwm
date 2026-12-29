@@ -83,25 +83,26 @@ internal static partial class Native
     internal static string AppName(nint h)
     {
         GetWindowThreadProcessId(h,out var pid);
+        var apps=catalog.Value;
+        if(apps.FromId(WindowAppId(h)) is {} windowName)return windowName;
+        if(apps.FromId(ProcessAppId(pid)) is {} packageName)return packageName;
+        if(apps.FromId(ShellAppId(h)) is {} shellName)return shellName;
+        string? processName=null;
+        System.Diagnostics.FileVersionInfo? metadata=null;
         try
         {
             using var process=System.Diagnostics.Process.GetProcessById((int)pid);
-            var name=process.ProcessName;
-            return name.ToLowerInvariant() switch
-            {
-                "olk" or "outlook" => "Outlook",
-                "ms-teams" or "teams" => "Teams",
-                "msedge" => "Edge", "chrome" => "Chrome", "firefox" => "Firefox",
-                "explorer" => "File Explorer", "winword" => "Word", "excel" => "Excel",
-                "powerpnt" => "PowerPoint", "onenote" => "OneNote", "notepad" => "Notepad",
-                "code" => "VS Code", "devenv" => "Visual Studio", "windowsterminal" => "Terminal",
-                "dockwm.app" => Title(h).Split('•')[0].Trim(),
-                _ => name.Length>0 ? char.ToUpperInvariant(name[0])+name[1..] : "Application"
-            };
+            processName=process.ProcessName;
+            var module=process.MainModule;
+            if(apps.FromPath(module?.FileName) is {} shortcut)return shortcut;
+            metadata=module?.FileVersionInfo;
         }
-        catch(ArgumentException){return "Application";}
-        catch(InvalidOperationException){return "Application";}
-        catch(System.ComponentModel.Win32Exception){return "Application";}
+        catch(Exception ex) when(ex is ArgumentException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // Protected processes may expose a name but deny access to the executable.
+        }
+        return DockWM.Core.TabNames.DefaultName(metadata?.FileDescription,metadata?.ProductName,processName);
     }
 }
 

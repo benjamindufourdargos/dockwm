@@ -8,6 +8,7 @@ internal sealed partial class Program
 {
     readonly MonitorDocks docks=new();
     readonly Dictionary<nint,TabStrip> bars=[];
+    readonly TabNames tabNames=new();
     static readonly Size Minimum=new(160,90);
     bool resizing;
     Rectangle pending;
@@ -27,6 +28,7 @@ internal sealed partial class Program
             if(opening.Count!=0)openingDelay.Start();
             return;
         }
+        tabNames.Forget(h);
         opening.Remove(h);
         if(!docks.Contains(h))return;
         if(h==moving)Stop();
@@ -146,7 +148,7 @@ internal sealed partial class Program
             var key=pane.Tabs.FirstOrDefault(bars.ContainsKey,pane.Tabs[0]);
             keep.Add(key);
             if(!bars.TryGetValue(key,out var strip))
-                bars[key]=strip=new TabStrip(h=>SelectTab(h,true),MoveTab,MovePane);
+                bars[key]=strip=new TabStrip(tabNames,h=>SelectTab(h,true),MoveTab,MovePane);
             if(IsIconic(pane.Active) || (IsZoomed(pane.Active) && !WindowFit.Close(Frame(pane.Active),pane.Area)))
             {strip.Suspend();continue;}
             // Inactive tabs stay behind the active window. No process is hidden or suspended.
@@ -368,12 +370,15 @@ internal sealed partial class Program
         }
         docks.Set(second,new Pane(second.Work,[b],b));
         PopulatePresentationMenu(choices);
-        if(choices.DropDownItems.Count!=2 || choices.DropDownItems[0].Text!="1. A" ||
-            choices.DropDownItems[1].Text!="2. B" ||
+        var sampleName=System.Diagnostics.FileVersionInfo.GetVersionInfo(Environment.ProcessPath!).FileDescription;
+        if(string.IsNullOrWhiteSpace(sampleName) || Native.AppName(a)!=sampleName || Native.AppName(b)!=sampleName)return 27;
+        if(choices.DropDownItems.Count!=2 || choices.DropDownItems[0].Text!=$"1. {sampleName}" ||
+            choices.DropDownItems[1].Text!=$"2. {sampleName}" ||
             choices.DropDownItems.Cast<System.Windows.Forms.ToolStripMenuItem>().Any(item=>item.HasDropDownItems))return 88;
         docks.Reconcile([screen],Restore);
         PopulatePresentationMenu(choices);
-        if(choices.DropDownItems.Count!=1 || choices.DropDownItems[0].Text!="1. A")return 89;
+        if(choices.DropDownItems.Count!=1 || choices.DropDownItems[0].Text!=$"1. {sampleName}")return 89;
+        Console.WriteLine($"Executable description fallback used for both sample windows: {sampleName}");
         docks.Set(screen,null);
         docks.Set(second,null);
         docks.Reconcile(physical,Restore);
@@ -438,7 +443,6 @@ internal sealed partial class Program
         sample.MinWidth=0;
         Detach(a);
         Place(a,origin);
-        if(Native.AppName(a)!="A")return 27;
         foreach(var p in new Point[]{
             new(area.Left+5,area.Top+area.Height/2),new(area.Right-5,area.Top+area.Height/2),
             new(area.Left+area.Width/2,area.Top+5),new(area.Left+area.Width/2,area.Bottom-5)})
@@ -507,6 +511,26 @@ internal sealed partial class Program
         if(added.IsSelected || stack.SelectedIndex!=0)return 48;
         if(!AccentBorder(added) || AccentBorder((System.Windows.Controls.TabItem)stack.Items[0]))return 110;
         Console.WriteLine("Native accent border follows inactive tabs OK");
+        var firstTab=(System.Windows.Controls.TabItem)stack.Items[0];
+        bool EditLabel(string expected,string replacement,System.Windows.Input.Key key)
+        {
+            firstTab.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice,Environment.TickCount,System.Windows.Input.MouseButton.Left)
+                { RoutedEvent=System.Windows.Controls.Control.PreviewMouseDoubleClickEvent });
+            if(firstTab.Header is not System.Windows.Controls.TextBox editor ||
+               !editor.IsKeyboardFocused || editor.Text!=expected)return false;
+            editor.Text=replacement;
+            var args=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                System.Windows.PresentationSource.FromVisual(editor),Environment.TickCount,key)
+                { RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent };
+            editor.RaiseEvent(args);
+            return args.Handled && (string)firstTab.ToolTip==sample.Title && stack.SelectedIndex==0;
+        }
+        if(!EditLabel(sample.Title,"Project",System.Windows.Input.Key.Enter) || (string)firstTab.Header!="Project")return 111;
+        if(!EditLabel("Project","Discard",System.Windows.Input.Key.Escape) || (string)firstTab.Header!="Project")return 112;
+        if(!EditLabel("Project","",System.Windows.Input.Key.Enter) || (string)firstTab.Header!=sampleName)return 113;
+        if(!EditLabel(sample.Title,"Work",System.Windows.Input.Key.Enter))return 114;
+        Console.WriteLine("Inline rename, prefill, cancel, reset and real title tooltip OK");
         Detach(c);
         Detach(b);
         Detach(a);
@@ -613,7 +637,7 @@ internal sealed partial class Program
         }
         Console.WriteLine("Two independent tab groups and tab strip positions OK");
         PopulatePresentationMenu(choices);
-        if(choices.DropDownItems.Count!=2 ||
+        if(choices.DropDownItems.Count!=2 || choices.DropDownItems[0].Text!=$"1. Work · {sampleName}" ||
             choices.DropDownItems.Cast<System.Windows.Forms.ToolStripMenuItem>().Any(item=>item.HasDropDownItems))return 90;
         Console.WriteLine("Direct presentation choices on a single docked display OK");
         using var sampleMenu=new System.Windows.Forms.ContextMenuStrip();
@@ -724,6 +748,8 @@ internal sealed partial class Program
            !Group(a)!.Find(a)!.Tabs.SequenceEqual(new nint[]{b,d,a,c}) ||
            Frame(a)!=area || Frame(c)!=area || Frame(b)!=area || Frame(d)!=area)return 73;
         Console.WriteLine("Stack floats, neighbors expand immediately, cancel restores frames, edge to center merges after capture loss OK");
+        var mergedTab=bars.Values.Single().row.Items.Cast<System.Windows.Controls.TabItem>().Single(t=>(nint)t.Tag==a);
+        if((string)mergedTab.Header!="Work")return 115;
         if(FitAndPlace(saved,null)==null)return 74;
         docks.Set(screen,null);
         RefreshBars();
@@ -748,6 +774,7 @@ internal sealed partial class Program
         Console.WriteLine("Reopened window joins the surviving tab without resizing neighbors OK");
         demo!.Clear();
         CloseSample(a);
+        if(tabNames.Get(a)!=null)return 116;
         if(Frame(b)!=area || Group(b)?.Find(b)==null)return 12;
         docks.Set(screen,null);
         docks.Reconcile([],Restore);
