@@ -74,7 +74,7 @@ You can dock apps that are already open. To quit, press **Ctrl + C** or right-cl
 
 ## Mouse controls
 
-DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab to its title. Use the scroll arrows when the tabs no longer fit on one line. Starting with 0.1.3, the space around the tabs is transparent. Windows behind it remain visible and clickable. Inactive tabs have a neutral background, while the active tab uses the Windows accent color and a semibold label. Dragging a tab moves it immediately without switching to it.
+DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab to its title. Use the scroll arrows when the tabs no longer fit on one line. Starting with 0.1.3, the space around the tabs is transparent. Windows behind it remain visible and clickable. Inactive tabs have a neutral background and a thin outline in the Windows accent color. The active tab uses a solid accent fill and a semibold label. Dragging a tab moves it immediately without switching to it.
 
 | Action | Gesture |
 | --- | --- |

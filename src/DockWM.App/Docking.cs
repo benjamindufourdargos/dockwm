@@ -497,8 +497,16 @@ internal sealed partial class Program
         if(!Dock(c,Center(area),area))return 46;
         var added=(System.Windows.Controls.TabItem)stack.Items[2];
         if(!added.IsSelected || !added.IsVisible || added.ActualWidth<=0 || !added.IsArrangeValid)return 47;
+        static bool AccentBorder(System.Windows.Controls.TabItem tab)
+        {
+            var border=tab.Template.FindName("Border",tab) as System.Windows.Controls.Border;
+            return border?.RenderSize==tab.RenderSize && border.BorderBrush==tab.FindResource("AccentFillColorDefaultBrush");
+        }
+        if(AccentBorder(added))return 109;
         SelectTab(a,true);
         if(added.IsSelected || stack.SelectedIndex!=0)return 48;
+        if(!AccentBorder(added) || AccentBorder((System.Windows.Controls.TabItem)stack.Items[0]))return 110;
+        Console.WriteLine("Native accent border follows inactive tabs OK");
         Detach(c);
         Detach(b);
         Detach(a);

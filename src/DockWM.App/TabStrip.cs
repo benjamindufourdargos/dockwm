@@ -319,6 +319,7 @@ internal sealed partial class TabStrip : Window
                     MinWidth=0,MinHeight=0,HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch,
                     Cursor=System.Windows.Input.Cursors.Hand
                 };
+                tab.SetResourceReference(BorderBrushProperty,"AccentFillColorDefaultBrush");
                 // Delay selection until mouse-up so dragging an inactive tab never activates it.
                 tab.PreviewMouseLeftButtonDown+=(_,e)=>{e.Handled=true;BeginGesture(h,e.GetPosition(row));};
                 items.Add(tab);
