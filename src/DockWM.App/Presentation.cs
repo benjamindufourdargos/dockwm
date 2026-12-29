@@ -36,8 +36,13 @@ internal sealed partial class Program
     {
         var choose=new Forms.ToolStripMenuItem("Present a pane");
         menu.Items.Add(choose);
+        var stop=menu.Items.Add("Stop presenting",null,(_,_)=>presenter?.Close());
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Opening+=(_,_)=>PopulatePresentationMenu(choose);
+        menu.Opening+=(_,_)=>
+        {
+            stop.Available=presenter!=null;
+            PopulatePresentationMenu(choose);
+        };
         choose.DropDownClosed+=(_,_)=>ClearHighlight();
         menu.Closed+=(_,_)=>ClearHighlight();
     }
@@ -221,6 +226,26 @@ internal sealed partial class Program
         output.Caption.CloseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if(presenter!=null || IsWindow(handle))return 110;
         Console.WriteLine("Pause, pane removal and closing the preview OK");
+        using var menu=new Forms.ContextMenuStrip();
+        ConfigurePresentation(menu);
+        var stop=menu.Items.Cast<Forms.ToolStripItem>().Single(item=>item.Text=="Stop presenting");
+        menu.Show(full.Location);
+        if(stop.Available)return 113;
+        menu.Close();
+        docks.Set(screen,layout);
+        Present(id,()=>taskbar);
+        output=presenter!;
+        if(!await WaitFor(a,2))return 114;
+        var preview=output.Handle;
+        menu.Show(full.Location);
+        if(!stop.Available || !stop.Enabled)return 115;
+        stop.PerformClick();
+        menu.Close();
+        if(presenter!=null || IsWindow(preview) || output.Displayed!=0 || !IsWindow(a) || !IsWindow(b))return 116;
+        menu.Show(full.Location);
+        if(stop.Available)return 117;
+        menu.Close();
+        Console.WriteLine("Stop presenting closes only the preview and disappears from the tray menu OK");
         return 0;
     }
 
