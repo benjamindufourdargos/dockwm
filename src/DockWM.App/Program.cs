@@ -14,6 +14,7 @@ internal sealed partial class Program
     readonly Application app = new(){ShutdownMode=ShutdownMode.OnExplicitShutdown};
     readonly DispatcherTimer timer = new(){Interval=TimeSpan.FromMilliseconds(20)};
     static readonly Brush DockFill=new SolidColorBrush(Color.FromArgb(78,36,132,255));
+    static readonly Brush PresentationFill=new SolidColorBrush(Color.FromArgb(56,255,190,32));
     readonly Window overlay = new(){
         WindowStyle=WindowStyle.None, AllowsTransparency=true, ShowActivated=false,
         Topmost=true, ShowInTaskbar=false, ResizeMode=ResizeMode.NoResize,
@@ -157,12 +158,18 @@ internal sealed partial class Program
         timer.Start();
     }
 
-    void Render(Rectangle r)
+    void Render(Rectangle r,bool presentation=false)
     {
         if(r.IsEmpty)
         {
             if(overlay.IsVisible)overlay.Hide();
             return;
+        }
+        var fill=presentation ? PresentationFill : DockFill;
+        if(overlay.Background!=fill)
+        {
+            overlay.Background=fill;
+            ((Border)overlay.Content).BorderBrush=presentation ? Brushes.Orange : Brushes.DodgerBlue;
         }
         if(!overlay.IsVisible)overlay.Show();
         // WPF can rescale the first move during WM_DPICHANGED. The planned

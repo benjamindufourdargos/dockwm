@@ -121,7 +121,7 @@ After a display change, DockWM waits for Windows to finish restoring positions. 
 ![An editor stays on the left of the desktop. The audience sees only the dashboard from the tabbed pane on the right.](docs/presentation.svg)
 
 1. Dock the apps you want to show as tabs in one pane.
-2. Right-click the DockWM icon in the Windows notification area and choose **Present a pane**. Hover over a name to highlight the corresponding pane with the same translucent blue rectangle used for docking, then click to select it. Panes from all connected displays appear in one list.
+2. Right-click the DockWM icon in the Windows notification area and choose **Present a pane**. Hover over a name to highlight the corresponding pane in translucent amber, then click to select it. Panes from all connected displays appear in one list.
 3. DockWM opens the presentation at the bottom edge of the screen with the controls hidden. It requests focus once so the window is recent when you open the sharing picker.
 4. In Teams, select **Share → Window → DockWM – Presentation**. The window is ready to share without any extra steps.
 

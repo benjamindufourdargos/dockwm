@@ -372,12 +372,12 @@ internal sealed partial class Program
         PopulatePresentationMenu(choices);
         var sampleName=System.Diagnostics.FileVersionInfo.GetVersionInfo(Environment.ProcessPath!).FileDescription;
         if(string.IsNullOrWhiteSpace(sampleName) || Native.AppName(a)!=sampleName || Native.AppName(b)!=sampleName)return 27;
-        if(choices.DropDownItems.Count!=2 || choices.DropDownItems[0].Text!=$"1. {sampleName}" ||
-            choices.DropDownItems[1].Text!=$"2. {sampleName}" ||
+        if(choices.DropDownItems.Count!=2 || choices.DropDownItems[0].Text!=sampleName ||
+            choices.DropDownItems[1].Text!=sampleName ||
             choices.DropDownItems.Cast<System.Windows.Forms.ToolStripMenuItem>().Any(item=>item.HasDropDownItems))return 88;
         docks.Reconcile([screen],Restore);
         PopulatePresentationMenu(choices);
-        if(choices.DropDownItems.Count!=1 || choices.DropDownItems[0].Text!=$"1. {sampleName}")return 89;
+        if(choices.DropDownItems.Count!=1 || choices.DropDownItems[0].Text!=sampleName)return 89;
         Console.WriteLine($"Executable description fallback used for both sample windows: {sampleName}");
         docks.Set(screen,null);
         docks.Set(second,null);
@@ -450,7 +450,8 @@ internal sealed partial class Program
             if(docks.Active.Any())return 3;
             var preview=DockPreview.Compute(area,p,true)!.Value;
             Render(preview.Bounds);
-            if(!overlay.IsVisible || Bounds(surface)!=preview.Bounds)return 4;
+            if(!overlay.IsVisible || Bounds(surface)!=preview.Bounds || overlay.Background!=DockFill ||
+               ((System.Windows.Controls.Border)overlay.Content).BorderBrush!=System.Windows.Media.Brushes.DodgerBlue)return 4;
             Stop();
             var pair=DockPair.Split(area,preview);
             if(!Dock(a,p,pair.Active) || Frame(b)!=beforeB)
@@ -708,7 +709,7 @@ internal sealed partial class Program
         }
         Console.WriteLine("Two independent tab groups and tab strip positions OK");
         PopulatePresentationMenu(choices);
-        if(choices.DropDownItems.Count!=2 || choices.DropDownItems[0].Text!=$"1. Work · {sampleName}" ||
+        if(choices.DropDownItems.Count!=2 || choices.DropDownItems[0].Text!=$"Work · {sampleName}" ||
             choices.DropDownItems.Cast<System.Windows.Forms.ToolStripMenuItem>().Any(item=>item.HasDropDownItems))return 90;
         Console.WriteLine("Direct presentation choices on a single docked display OK");
         using var sampleMenu=new System.Windows.Forms.ContextMenuStrip();
@@ -723,7 +724,8 @@ internal sealed partial class Program
         }
         var focus=GetForegroundWindow();
         HoverChoice(0);
-        if(!overlay.IsVisible || Bounds(surface)!=left || overlay.Background!=DockFill)
+        if(!overlay.IsVisible || Bounds(surface)!=left || overlay.Background!=PresentationFill ||
+           ((System.Windows.Controls.Border)overlay.Content).BorderBrush!=System.Windows.Media.Brushes.Orange)
         {
             Console.WriteLine($"Hover {highlightedPane}, visible={overlay.IsVisible}, bounds={Bounds(surface)}, expected={left}, fill={overlay.Background}");
             return 91;
@@ -733,7 +735,7 @@ internal sealed partial class Program
         picker.HideDropDown();
         sampleMenu.Close();
         if(overlay.IsVisible)return 93;
-        Console.WriteLine("Menu hover uses the docking fill without focus or capture changes OK");
+        Console.WriteLine("Amber menu highlight without focus or capture changes OK");
         var saved=Group(a)!;
         var gripBar=bars[a];
         var overGrip=new Point(left.Left+10,left.Top+5);

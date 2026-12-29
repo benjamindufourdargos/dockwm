@@ -22,7 +22,7 @@ internal sealed partial class Program
         if(moving!=0 || floating!=null)return;
         var pane=docks.Active.SelectMany(t=>t.Leaves).FirstOrDefault(p=>p.Id==id);
         highlightedPane=pane?.Id;
-        Render(pane?.Area ?? default);
+        Render(pane?.Area ?? default,presentation:true);
     }
 
     void ClearHighlight(Guid? id=null)
@@ -47,19 +47,18 @@ internal sealed partial class Program
         ClearHighlight();
         foreach(var old in choose.DropDownItems.Cast<Forms.ToolStripItem>().ToArray())old.Dispose();
         choose.DropDownItems.Clear();
-        int number=0;
         foreach(var pane in docks.Active.SelectMany(tree=>tree.Leaves))
         {
             if(pane.Active==0)continue;
             var id=pane.Id;
             var names=string.Join(" · ",pane.Tabs.Select(h=>tabNames.Get(h) ?? AppName(h))).Replace("&","&&");
-            var entry=new Forms.ToolStripMenuItem($"{++number}. {names}"){Checked=presenter?.PanelId==id};
+            var entry=new Forms.ToolStripMenuItem(names){Checked=presenter?.PanelId==id};
             entry.MouseEnter+=(_,_)=>HighlightPane(id);
             entry.MouseLeave+=(_,_)=>ClearHighlight(id);
             entry.Click+=(_,_)=>{ClearHighlight();Present(id);};
             choose.DropDownItems.Add(entry);
         }
-        if(number==0)choose.DropDownItems.Add("Hold Shift and drag a window to dock it first").Enabled=false;
+        if(choose.DropDownItems.Count==0)choose.DropDownItems.Add("Hold Shift and drag a window to dock it first").Enabled=false;
     }
 
     [DllImport("user32.dll")]
