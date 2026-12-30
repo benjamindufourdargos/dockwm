@@ -8,7 +8,11 @@ On an ultrawide monitor, you can also [present one pane in Teams](#present-one-p
 
 *Illustrated demo with sample data. The final scene shows your desktop on the left and the audience’s view on the right.*
 
-[Install](#install-on-windows-x64) · [Try it](#try-it) · [Mouse controls](#mouse-controls) · [Presentation mode](#present-one-pane-in-teams) · [Run at sign-in](#run-at-sign-in) · [Development](#development) · [MIT license](LICENSE)
+[Windows](#install-on-windows-x64) · [macOS preview](#macos-preview) · [Try it](#try-it) · [Mouse controls](#mouse-controls) · [Presentation mode](#present-one-pane-in-teams) · [Run at sign-in](#run-at-sign-in) · [Development](#development) · [MIT license](LICENSE)
+
+## macOS preview
+
+The [Mac preview](packaging/macos/README.md) targets macOS 14 or later. Choose the Apple silicon or Intel ZIP from the macOS preview workflow. The app includes .NET and requires Accessibility access. [Presenting a pane on Mac](packaging/macos/README.md#present-a-pane) also requires Screen Recording permission. Builds are not notarized. Native interactions and Teams compatibility still need validation. The installer, demo and detailed controls below apply to Windows.
 
 ## Install on Windows x64
 
@@ -169,7 +173,7 @@ To disable automatic startup, press **Win + R**, enter `shell:startup`, and remo
 
 ## Development
 
-[DockWM.Core](src/DockWM.Core/) calculates pane geometry, tab order and size constraints. [DockWM.App](src/DockWM.App/) handles Win32 window events, WPF overlays and presentation capture.
+[DockWM.Core](src/DockWM.Core/) calculates pane geometry, tab order and size constraints. [DockWM.App](src/DockWM.App/) handles Win32 window events, WPF overlays and presentation capture. [DockWM.Mac](src/DockWM.Mac/) uses the same layout engine with native macOS window controls and capture.
 
 ```powershell
 dotnet build

@@ -1,0 +1,71 @@
+# DockWM for macOS · experimental preview
+
+## Install the preview
+
+Use macOS 14 or later. In **Apple menu → About This Mac**, look for the chip or processor. Choose `DockWM-macOS-arm64.zip` for Apple silicon or `DockWM-macOS-x64.zip` for Intel. Double-click the ZIP in Finder. The .NET runtime is included.
+
+These builds use an ad hoc signature. They have no Apple Developer ID signature or notarization. Gatekeeper may block downloaded copies. Only open a build you trust. See [Apple's guidance](https://support.apple.com/en-us/102445).
+
+1. Copy the generated DockWM.app to Applications and open it. Look for **DockWM** in the menu bar.
+2. If you trust this build, allow DockWM under **System Settings → Privacy & Security → Accessibility**. This grants broad control over other apps. See [Apple's guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac). A warning symbol beside DockWM indicates missing permission.
+3. Choose **DockWM → Quit DockWM** to stop. Quit before replacing the app. You may need to grant access again after rebuilding. Quitting discards the layout and leaves your windows open.
+
+## Check with four disposable TextEdit windows
+
+Use separate windows in the same Space. Keep them out of full screen. Drag by the native title bar and release the mouse before Shift.
+
+- Shift-drag A near the left edge. Check the blue half-screen preview. Drop B with Shift in the empty half.
+- Shift-drag C to the lower edge of B. Drag the divider of A without Shift and check that B and C follow.
+- Shift-drag D to the center of C. Hover at the pane's top edge to show the tabs. Click a tab to raise it. Drag a tab within the bar to reorder it. Release outside to cancel.
+- Drag D normally to detach. Try docking again and release Shift first. The preview should disappear and D should stay floating.
+
+## Displays and tabs
+
+Each connected display has an independent layout. On launch and when a new display appears, DockWM looks for existing splits and aligned windows. It can adjust matching frames to the work area. It keeps disconnected layouts in memory and tries to restore them if the same display returns. Closing a window or dragging it away removes it from its previous layout.
+
+- Double-click a tab to name it. Save an empty name to use the app name again. Labels last until the window or DockWM closes.
+- Hold Shift near the top of a stack and drag the grip to move all tabs to another pane or screen. Release the mouse first. A center drop merges stacks. Press Esc or release Shift first to cancel.
+- Drag an ordinary title bar to detach that window. Shift-drag it to dock it on another display.
+
+## Present a pane
+
+1. Use disposable sample windows first. Choose **DockWM → Present a pane** and select the pane by number and active app. Hover over the item to check the window title.
+2. Allow screen recording for DockWM in **System Settings → Privacy & Security** if you trust this build. If macOS requests a restart, reopen DockWM and recreate the layout.
+3. Check the output locally before sharing. In Teams, share only the **DockWM – Presentation** window. Use the yellow minimize button to send it behind your apps. Check the Teams preview again.
+4. Click another DockWM tab in the selected pane to change what viewers see. Every tab you activate in that pane becomes visible to the audience.
+5. Close **DockWM – Presentation** or select **Stop presenting** to end the presentation. Check that sharing has stopped in Teams.
+
+DockWM matches the source by process, exact title and frame. Missing or ambiguous matches leave a black output. Check the output title for errors, then reselect the pane to retry. The picture can go black briefly while resizing or switching tabs. Closing or detaching the active window can expose the next tab. Removing the last window in the selected pane stops the output. The capture excludes audio. Native capture and Teams support are experimental and unverified.
+
+### Local capture check
+
+Quit DockWM and run the installed executable from Terminal after granting screen recording access.
+
+```bash
+/Applications/DockWM.app/Contents/MacOS/DockWM.Mac --test-share
+```
+
+Keep the pointer away from the sample windows. The test captures red and blue windows by their known window IDs and captures the covered output a second time. It checks color, dimensions, pause, resume and stop. It does not exercise Accessibility matching or Teams. Verify those separately using the steps above.
+
+## Login and updates
+
+**Open at login** is optional. macOS may require approval in Login Items.
+
+The app checks the latest stable GitHub release at startup and daily. **Check for updates** runs the same check. If a newer release contains a matching Mac ZIP, DockWM downloads it to a temporary directory, verifies its GitHub SHA-256 digest and checks the bundle signature. Choose **Install DockWM…** and confirm to replace the app and restart. Layouts and presentations end on restart. Installation requires write access to the app location. Permissions may need to be granted again.
+
+GitHub Actions artifacts do not trigger updates. Publishing a compatible ZIP in a stable release is a separate step. This branch does not publish releases.
+
+## Build from source
+
+On a Mac with the .NET 10 SDK and Apple command line tools, run these commands from the repository root.
+
+```bash
+dotnet test tests/DockWM.Core.Tests -c Release
+bash packaging/macos/build.sh
+```
+
+The script defaults to the current shell architecture. Pass `arm64` or `x64` to cross-compile. It checks signatures and architectures before and after ZIP extraction and runs the native bridge on matching hardware. Output is under `artifacts/osx-<architecture>/`. GitHub Actions creates both ZIPs on one Intel Mac. A separate Apple silicon job runs the ARM64 executable directly from the extracted archive.
+
+## Limitations
+
+Only standard movable and resizable Accessibility windows are eligible. Some apps constrain window sizes or override drops. DockWM tries to restore frames after a refused placement. Rapid gestures can be missed. Windows in other Spaces, full screen, Stage Manager and native tiling interactions are untested. Selection follows clicks in the tab strip. Merging a presented stack or disconnecting its display stops the presentation. Select the intended pane again before sharing. Validate capture, login, updates and gestures on a Mac before relying on them.
