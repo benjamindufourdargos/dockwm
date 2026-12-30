@@ -17,22 +17,18 @@ static void testFailure(const char *reason) {
 }
 
 static void testStep(int step) {
-    if (step == 5) {
+    if (step == 4) {
         present(0,(Box){0});
         if (!sharing.output.visible || sharing.output.windowNumber != standbyNumber ||
             sharing.stream || sharing.source || sharing.message.hidden) testFailure("Standby not restored");
-        puts("Double capture, occlusion, source change, resize, pause, resume and stop OK");
+        puts("Double capture, occlusion, source change, resize and stop OK");
         exit(0);
     }
     NSInteger key = step == 0 ? 1 : 2;
-    int width = step >= 2 && step < 4 ? 320 : 480;
+    int width = step == 2 ? 320 : 480;
     Box area = {100,100,width,260};
     [testSources[key-1] setFrame:cocoa(area) display:YES];
-    if (step == 3) [sharing toggle:nil];
-    else {
-        present(key,area);
-        if (step == 4) [sharing toggle:nil];
-    }
+    present(key,area);
     if (sharing.output.windowNumber != standbyNumber) testFailure("Output window replaced");
     [sharing.output miniaturize:nil];
     [cover orderFrontRegardless];
@@ -65,7 +61,7 @@ static void testStep(int step) {
                                 colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
                             if (!pixel || pixel.greenComponent>0.2 ||
                                 fabs(pixel.redComponent-(step==0 ? 1 : 0))>0.2 ||
-                                fabs(pixel.blueComponent-(step!=0 && step!=3 ? 1 : 0))>0.2)
+                                fabs(pixel.blueComponent-(step!=0 ? 1 : 0))>0.2)
                                 testFailure("Unexpected captured color");
                             dispatch_async(dispatch_get_main_queue(), ^{ testStep(step+1); });
                         }];

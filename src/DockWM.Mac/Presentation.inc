@@ -17,10 +17,9 @@ static void (*choosePane)(NSInteger);
 @property(nonatomic,strong) SCStream *stream;
 @property(nonatomic,strong) NSTextField *message;
 @property(nonatomic,strong) NSMenuItem *selectItem;
-@property(nonatomic,strong) NSMenuItem *pauseItem, *stopItem;
+@property(nonatomic,strong) NSMenuItem *stopItem;
 @property(nonatomic) NSInteger source;
 @property(nonatomic) NSUInteger generation;
-@property(nonatomic) BOOL paused;
 @property(nonatomic) Box area;
 @end
 static Presenter *sharing;
@@ -135,11 +134,7 @@ static SCWindow *matchWindow(NSArray<SCWindow *> *candidates, NSInteger key, Box
 }
 - (void)refresh {
     [self clear];
-    self.pauseItem.title = self.paused ? @"Resume presentation" : @"Pause presentation";
-    self.output.title = self.paused ? @"DockWM – Paused" : @"DockWM – Presentation";
-    self.message.hidden = !self.paused;
-    if (self.paused) self.message.stringValue = @"Presentation paused";
-    if (self.paused || !self.source) return;
+    if (!self.source) return;
     NSUInteger request = self.generation;
     // Coalesce live resizes and discard late results from previous tabs.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,150*NSEC_PER_MSEC),dispatch_get_main_queue(), ^{
@@ -168,11 +163,6 @@ static SCWindow *matchWindow(NSArray<SCWindow *> *candidates, NSInteger key, Box
 - (void)windowDidResignKey:(NSNotification *)note { endPicking(YES); }
 - (void)cancelSelection:(NSNotification *)note { endPicking(YES); }
 - (void)stop:(id)sender { choosePane(0); }
-- (void)toggle:(id)sender {
-    if (!self.source) return;
-    self.paused = !self.paused;
-    [self refresh];
-}
 - (BOOL)windowShouldClose:(NSWindow *)sender {
     if (!choosePane) exit(1);
     endPicking(YES);
@@ -225,10 +215,9 @@ static void installSharing(NSMenu *menu) {
     menu.autoenablesItems = NO;
     sharing.selectItem = [menu addItemWithTitle:@"Select a pane…" action:@selector(selectPane:) keyEquivalent:@""];
     sharing.selectItem.target = sharing;
-    sharing.pauseItem = [menu addItemWithTitle:@"Pause presentation" action:@selector(toggle:) keyEquivalent:@""];
     sharing.stopItem = [menu addItemWithTitle:@"Stop presenting" action:@selector(stop:) keyEquivalent:@""];
-    sharing.pauseItem.target = sharing.stopItem.target = sharing;
-    sharing.pauseItem.enabled = sharing.stopItem.enabled = NO;
+    sharing.stopItem.target = sharing;
+    sharing.stopItem.enabled = NO;
     [menu addItem:[NSMenuItem separatorItem]];
     for (NSString *name in @[NSApplicationDidResignActiveNotification,NSApplicationDidChangeScreenParametersNotification])
         [NSNotificationCenter.defaultCenter addObserver:sharing selector:@selector(cancelSelection:) name:name object:nil];
@@ -236,10 +225,6 @@ static void installSharing(NSMenu *menu) {
         handler:^NSEvent *(NSEvent *event) {
             if (event.type == NSEventTypeKeyDown) {
                 if (shields && event.keyCode == 53) { endPicking(YES); return nil; }
-                if (sharing.source && sharing.output.keyWindow && event.keyCode == 49) {
-                    if (!event.isARepeat) [sharing toggle:nil];
-                    return nil;
-                }
             } else if (event.window == sharing.output && !sharing.source &&
                        event.locationInWindow.y < sharing.output.frame.size.height-30) {
                 dispatch_async(dispatch_get_main_queue(), ^{ beginPicking(); });
@@ -254,14 +239,14 @@ void present(NSInteger key, Box b) {
     sharing.source = key;
     sharing.area = b;
     sharing.selectItem.title = key ? @"Show presentation" : @"Select a pane…";
-    sharing.pauseItem.enabled = sharing.stopItem.enabled = key != 0;
+    sharing.stopItem.enabled = key != 0;
     if (!key) {
         [sharing clear];
-        sharing.paused = NO;
         standby(NO);
         return;
     }
     createOutput(b);
+    sharing.output.title = @"DockWM – Presentation";
     sharing.message.hidden = YES;
     [sharing.output setContentSize:NSMakeSize(b.w,b.h)];
     if (opening) {

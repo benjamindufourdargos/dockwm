@@ -291,12 +291,23 @@ internal sealed partial class Program
         await Task.Delay(250);
         if(output.Behind || Bounds(handle).Location!=restored.Location || GetForegroundWindow()==handle)return 103;
         Console.WriteLine("Restored preview stays in place after focus changes OK");
-        PauseMissingDisplay(docks.Screens);
-        if(output.Paused)return 111;
-        PauseMissingDisplay(docks.Screens.Where(s=>s!=screen).ToArray());
-        if(!output.Paused || output.Displayed!=0 || output.Taskbar.ButtonVisible!=true)return 83;
-        Console.WriteLine("Missing source display pauses capture OK");
-        output.TogglePause();
+        void PressSpace()=>output.RaiseEvent(new System.Windows.Input.KeyEventArgs(
+            System.Windows.Input.Keyboard.PrimaryDevice,HwndSource.FromHwnd(handle)!,
+            Environment.TickCount,System.Windows.Input.Key.Space)
+            { RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+        PressSpace();
+        if(output.Idle || output.Displayed!=b)return 118;
+        StopIfDisplayMissing(docks.Screens);
+        if(output.Idle)return 111;
+        var selected=output.PanelId;
+        StopIfDisplayMissing(docks.Screens.Where(s=>s!=screen).ToArray());
+        if(!output.Idle || output.Displayed!=0 || output.Taskbar.ButtonVisible!=false ||
+            output.CapturesCursor || StopPresentationItem()!=null)return 83;
+        StopIfDisplayMissing(docks.Screens);
+        PressSpace();
+        if(!output.Idle || !await ReceiveStandby())return 119;
+        Console.WriteLine("Missing source display stops capture, reconnect and Space keep standby OK");
+        output.Follow(selected);
         if(!await WaitFor(b,2))return 84;
         docks.Set(screen,null);
         await Task.Delay(400);
@@ -304,7 +315,7 @@ internal sealed partial class Program
             output.Taskbar.ButtonVisible!=true || !await ReceiveStandby())return 85;
         output.Caption.CloseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if(!output.Idle || output.Handle!=handle || !IsWindow(handle) || output.Taskbar.ButtonVisible!=false)return 110;
-        Console.WriteLine("Pause, pane removal and returning to standby OK");
+        Console.WriteLine("Pane removal and returning to standby OK");
         if(StopPresentationItem()!=null)return 113;
         docks.Set(screen,layout);
         output.Follow(layout.Id);
@@ -362,7 +373,6 @@ internal sealed class Presentation : Window
                 TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap}
         }
     };
-    public bool Paused {get; private set;}
     public nint Handle=>new WindowInteropHelper(this).Handle;
     internal nint Displayed {get; private set;}
     internal bool CapturesCursor=>feed?.CapturesCursor==true;
@@ -432,7 +442,6 @@ internal sealed class Presentation : Window
         PreviewKeyDown+=(_,e)=>{
             if(NoDock && e.Key==System.Windows.Input.Key.Escape){Stop();e.Handled=true;return;}
             if(selection.IsEnabled && e.Key==System.Windows.Input.Key.Escape){EndChoice();e.Handled=true;}
-            if(e.Key==System.Windows.Input.Key.Space && !e.IsRepeat)TogglePause();
         };
     }
 
@@ -666,7 +675,6 @@ internal sealed class Presentation : Window
         if(NoDock && !Behind)return;
         timer.Stop();
         hover.Stop();
-        Paused=true;
         PanelId=Guid.Empty;
         Clear("");
         notice.Visibility=Visibility.Visible;
@@ -699,7 +707,6 @@ internal sealed class Presentation : Window
         HideNotice();
         timer.Stop();
         hover.Stop();
-        Paused=true;
         Clear("Waiting for a pane");
         SendBehind();
         PanelId=Guid.Empty;
@@ -713,7 +720,6 @@ internal sealed class Presentation : Window
         HideNotice();
         bool starting=Idle;
         PanelId=id;
-        Paused=false;
         Clear("Connecting to pane…");
         if(starting)
         {
@@ -734,15 +740,6 @@ internal sealed class Presentation : Window
         timer.Start();
     }
 
-    public void TogglePause()
-    {
-        if(Idle)return;
-        if(Paused){Follow(PanelId);return;}
-        Paused=true;
-        timer.Stop();
-        Clear("Presentation paused");
-    }
-
     void Clear(string text)
     {
         image.Source=null;
@@ -757,7 +754,7 @@ internal sealed class Presentation : Window
 
     async Task Tick()
     {
-        if(closed || Paused || reading)return;
+        if(closed || Idle || reading)return;
         reading=true;
         WindowFeed? current=null;
         try
@@ -781,7 +778,7 @@ internal sealed class Presentation : Window
             }
             current=feed;
             using var bitmap=await current.ReadAsync();
-            if(current!=feed || closed || Paused || resolve(PanelId)!=h || bitmap==null)return;
+            if(current!=feed || closed || Idle || resolve(PanelId)!=h || bitmap==null)return;
             int w=bitmap.PixelWidth, height=bitmap.PixelHeight;
             if(pixels==null || pixels.PixelWidth!=w || pixels.PixelHeight!=height)
             {
@@ -797,7 +794,7 @@ internal sealed class Presentation : Window
         }
         catch(Exception ex)
         {
-            if(closed || Paused || (current!=null && current!=feed))return;
+            if(closed || Idle || (current!=null && current!=feed))return;
             Console.Error.WriteLine(ex);
             timer.Stop();
             Clear("Capture unavailable");

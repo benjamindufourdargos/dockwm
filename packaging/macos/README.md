@@ -44,7 +44,7 @@ Each connected display has an independent layout. On launch and when a new displ
 1. Dock a disposable sample window first. Allow Screen Recording for DockWM in **System Settings → Privacy & Security** if you trust this build. If macOS requests a restart, reopen DockWM and recreate the layout.
 2. In Teams, choose **Share → Window → DockWM – Presentation**. The standby window sits behind other apps at the bottom of the main screen. It shows a message and captures nothing until you choose a pane.
 3. When Teams activates the window, hover over a docked pane and click the amber highlight. If Teams does not activate it, choose **DockWM → Select a pane…** in the Mac menu bar. If Teams does not list the standby window, select a pane first and then share the presentation window.
-4. Check the Teams preview. Changing tabs or adding a tab to the selected pane changes what the audience sees immediately. Choose **DockWM → Show presentation** to inspect the output. Press **Space** with the output focused to pause or resume, or use the DockWM menu. The yellow minimize button sends the output behind other apps.
+4. Check the Teams preview. Changing tabs or adding a tab to the selected pane changes what the audience sees immediately. Choose **DockWM → Show presentation** to inspect the output. The yellow minimize button sends the output behind other apps.
 5. Stop sharing in Teams and choose **Stop presenting** in DockWM. The red close button also stops local capture and returns the same window to standby. If the meeting is still sharing it, the audience can see the next pane you select.
 
 Selection uses pane geometry across displays and ignores floating windows. Press **Esc**, right-click, switch apps or release over another pane to cancel. When no panes are available, dock a window and activate the presentation again. DockWM never automatically selects a new pane.
@@ -59,7 +59,7 @@ Quit DockWM and run the installed executable from Terminal after granting screen
 /Applications/DockWM.app/Contents/MacOS/DockWM.Mac --test-share
 ```
 
-Keep the pointer away from the sample windows. The test captures red and blue windows by their known window IDs and captures the covered output a second time. It checks standby window identity, color, dimensions, pause, resume and stop. It does not exercise interactive pane selection, Accessibility matching or Teams. Verify those separately using the steps above.
+Keep the pointer away from the sample windows. The test captures red and blue windows by their known window IDs and captures the covered output a second time. It checks standby window identity, color, dimensions and stop. It does not exercise interactive pane selection, Accessibility matching or Teams. Verify those separately using the steps above.
 
 ## Login and updates
 
