@@ -12,15 +12,18 @@ stage=$(mktemp -d "$out/build.XXXXXX")
 app="$stage/DockWM.app"
 bin="$app/Contents/MacOS"
 mkdir -p "$bin"
-dotnet publish src/DockWM.Mac -c Release -r "osx-$arch" --self-contained true -o "$bin"
+dotnet publish src/DockWM.Mac -c Release -r "osx-$arch" --self-contained true \
+  -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$bin"
 xcrun clang -dynamiclib -fobjc-arc -fblocks -mmacosx-version-min=14.0 \
   -framework Cocoa -framework ApplicationServices -framework ScreenCaptureKit \
   -framework AVFoundation -framework CoreMedia -framework QuartzCore src/DockWM.Mac/DockMac.m \
   -o "$bin/libDockMac.dylib"
 cp packaging/macos/Info.plist "$app/Contents/"
-codesign --force --sign - "$bin/libDockMac.dylib"
+for library in "$bin"/*.dylib; do
+  codesign --force --sign - "$library"
+done
 codesign --force --sign - "$app"
-codesign --verify "$app"
+codesign --verify --strict "$app"
 "$bin/DockWM.Mac" --check-bridge
 archive="$out/DockWM-macOS-$arch.zip"
 ditto -c -k --keepParent "$app" "$archive"
