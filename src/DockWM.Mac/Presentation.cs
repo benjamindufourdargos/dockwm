@@ -31,3 +31,37 @@ internal sealed class Presentation
         return new(pane.Active, pane.Area);
     }
 }
+
+
+internal enum PickPhase { Begin, Hover, Press, Release, Cancel }
+
+internal sealed class PanePicker
+{
+    private (Guid Pane, nint Window)? pressed;
+    internal bool Active { get; private set; }
+
+    internal nint Handle(MonitorDocks docks, PickPhase phase, Point cursor, out Rectangle highlight)
+    {
+        highlight = Rectangle.Empty;
+        if (phase == PickPhase.Begin)
+        {
+            pressed = null;
+            Active = docks.Active.Any(tree => tree.Leaves.Any(p => p.Active != 0));
+            return Active ? 1 : 0;
+        }
+        if (!Active) return 0;
+        var pane = docks.OccupiedPaneAt(cursor);
+        if (phase is PickPhase.Hover or PickPhase.Press)
+        {
+            if (phase == PickPhase.Press)
+                pressed = pane == null ? null : (pane.Id,pane.Active);
+            if (pane != null) highlight = pane.Area;
+            return 0;
+        }
+        Active = false;
+        bool confirmed = phase == PickPhase.Release && pane != null &&
+            pressed is {} down && down.Pane == pane.Id && down.Window == pane.Active;
+        pressed = null;
+        return confirmed ? pane!.Active : 0;
+    }
+}

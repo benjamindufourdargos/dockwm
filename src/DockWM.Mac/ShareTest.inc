@@ -1,5 +1,6 @@
 // Interactive double capture. Only windows created in this process are eligible.
 static NSWindow *cover;
+static NSInteger standbyNumber;
 
 static NSWindow *sampleWindow(NSString *title, NSColor *color, NSRect r) {
     NSWindow *w = [[NSWindow alloc] initWithContentRect:r styleMask:NSWindowStyleMaskBorderless
@@ -18,7 +19,8 @@ static void testFailure(const char *reason) {
 static void testStep(int step) {
     if (step == 5) {
         present(0,(Box){0});
-        if (sharing.output.visible || sharing.stream) testFailure("Output did not close");
+        if (!sharing.output.visible || sharing.output.windowNumber != standbyNumber ||
+            sharing.stream || sharing.source || sharing.message.hidden) testFailure("Standby not restored");
         puts("Double capture, occlusion, source change, resize, pause, resume and stop OK");
         exit(0);
     }
@@ -31,6 +33,7 @@ static void testStep(int step) {
         present(key,area);
         if (step == 4) [sharing toggle:nil];
     }
+    if (sharing.output.windowNumber != standbyNumber) testFailure("Output window replaced");
     [sharing.output miniaturize:nil];
     [cover orderFrontRegardless];
     if (sharing.output.miniaturized || !NSContainsRect(cover.frame,sharing.output.frame))
@@ -58,7 +61,7 @@ static void testStep(int step) {
                             if (!image || CGImageGetWidth(image)!=config.width ||
                                 CGImageGetHeight(image)!=config.height) testFailure("Invalid captured image");
                             NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithCGImage:image];
-                            NSColor *pixel = [[bitmap colorAtX:bitmap.pixelsWide/2 y:bitmap.pixelsHigh/2]
+                            NSColor *pixel = [[bitmap colorAtX:bitmap.pixelsWide/2 y:bitmap.pixelsHigh/3]
                                 colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
                             if (!pixel || pixel.greenComponent>0.2 ||
                                 fabs(pixel.redComponent-(step==0 ? 1 : 0))>0.2 ||
@@ -79,6 +82,9 @@ void testShare(void) {
         NSRect r = cocoa((Box){100,100,480,260});
         testSources = @[sampleWindow(@"Red",NSColor.redColor,r),sampleWindow(@"Blue",NSColor.blueColor,r)];
         cover = sampleWindow(@"Cover",NSColor.greenColor,NSInsetRect(r,-60,-60));
+        standby(NO);
+        standbyNumber = sharing.output.windowNumber;
+        if (sharing.stream || sharing.source || !sharing.output.visible) testFailure("Invalid standby");
         dispatch_async(dispatch_get_main_queue(), ^{ testStep(0); });
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,45*NSEC_PER_SEC),dispatch_get_main_queue(), ^{
             testFailure("Timeout");

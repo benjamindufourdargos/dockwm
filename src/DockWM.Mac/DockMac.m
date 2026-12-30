@@ -330,12 +330,18 @@ void runDock(Tick tick, TabAction action, MouseUp mouseUp, int diagnostics) {
             }];
         [NSTimer scheduledTimerWithTimeInterval:1.0/60 repeats:YES block:^(NSTimer *timer) {
             if (!AXIsProcessTrusted()) {
+                endPicking(YES);
                 if (sharing.source) choosePane(0);
                 item.button.title = @"DockWM ⚠";
                 return;
             }
             if (item.button.title.length != 6) item.button.title = @"DockWM";
             NSPoint p = NSEvent.mouseLocation;
+            if (shields) {
+                if (!NSApp.active || !sharing.output.keyWindow) endPicking(YES);
+                else pick(PickHover,p);
+                return;
+            }
             Box work = {0};
             for (NSScreen *screen in NSScreen.screens) {
                 if (!NSPointInRect(p,screen.frame)) continue;

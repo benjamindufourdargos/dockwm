@@ -3,7 +3,7 @@
 #import <AVFoundation/AVFoundation.h>
 
 static void (*choosePane)(NSInteger);
-void configureSharing(void (*callback)(NSInteger)) { choosePane = callback; }
+
 
 @interface OutputWindow : NSWindow
 @end
@@ -15,7 +15,8 @@ void configureSharing(void (*callback)(NSInteger)) { choosePane = callback; }
 @property(nonatomic,strong) OutputWindow *output;
 @property(nonatomic,strong) AVSampleBufferDisplayLayer *video;
 @property(nonatomic,strong) SCStream *stream;
-@property(nonatomic,strong) NSMenu *panes;
+@property(nonatomic,strong) NSTextField *message;
+@property(nonatomic,strong) NSMenuItem *selectItem;
 @property(nonatomic,strong) NSMenuItem *pauseItem, *stopItem;
 @property(nonatomic) NSInteger source;
 @property(nonatomic) NSUInteger generation;
@@ -24,6 +25,19 @@ void configureSharing(void (*callback)(NSInteger)) { choosePane = callback; }
 @end
 static Presenter *sharing;
 static NSArray<NSWindow *> *testSources;
+
+#include "Picker.inc"
+
+void configureSharing(void (*callback)(NSInteger), PickCallback pick) {
+    choosePane = callback;
+    pickAt = pick;
+}
+
+int checkPicker(PickCallback callback) {
+    Box b = {0};
+    NSInteger id = callback(PickRelease,-42,80,&b);
+    return id == 17 && b.x == -1200 && b.y == 25 && b.w == 1200 && b.h == 800;
+}
 
 static BOOL sameFrame(CGRect r, Box b) {
     return fabs(r.origin.x-b.x)<=1 && fabs(r.origin.y-b.y)<=1 &&
@@ -123,6 +137,8 @@ static SCWindow *matchWindow(NSArray<SCWindow *> *candidates, NSInteger key, Box
     [self clear];
     self.pauseItem.title = self.paused ? @"Resume presentation" : @"Pause presentation";
     self.output.title = self.paused ? @"DockWM – Paused" : @"DockWM – Presentation";
+    self.message.hidden = !self.paused;
+    if (self.paused) self.message.stringValue = @"Presentation paused";
     if (self.paused || !self.source) return;
     NSUInteger request = self.generation;
     // Coalesce live resizes and discard late results from previous tabs.
@@ -140,68 +156,117 @@ static SCWindow *matchWindow(NSArray<SCWindow *> *candidates, NSInteger key, Box
             }];
     });
 }
-- (void)selectPane:(NSMenuItem *)item { choosePane(item.tag); }
+- (void)selectPane:(id)sender {
+    [NSApp activate];
+    [self.output makeKeyAndOrderFront:nil];
+    beginPicking();
+}
+- (void)windowDidBecomeKey:(NSNotification *)note {
+    if (self.source || testSources) return;
+    dispatch_async(dispatch_get_main_queue(), ^{ beginPicking(); });
+}
+- (void)windowDidResignKey:(NSNotification *)note { endPicking(YES); }
+- (void)cancelSelection:(NSNotification *)note { endPicking(YES); }
 - (void)stop:(id)sender { choosePane(0); }
 - (void)toggle:(id)sender {
     if (!self.source) return;
     self.paused = !self.paused;
     [self refresh];
 }
-- (void)windowWillClose:(NSNotification *)note {
-    if (choosePane) choosePane(0);
-    else exit(1);
+- (BOOL)windowShouldClose:(NSWindow *)sender {
+    if (!choosePane) exit(1);
+    endPicking(YES);
+    choosePane(0);
+    return NO;
 }
 @end
 
+// The same window number must survive standby, source changes and stop.
+static void createOutput(Box b) {
+    if (sharing.output) return;
+    sharing.output = [[OutputWindow alloc] initWithContentRect:cocoa(b)
+        styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskFullSizeContentView
+        backing:NSBackingStoreBuffered defer:NO];
+    sharing.output.releasedWhenClosed = NO;
+    sharing.output.titlebarAppearsTransparent = YES;
+    sharing.output.animationBehavior = NSWindowAnimationBehaviorNone;
+    sharing.output.backgroundColor = NSColor.blackColor;
+    sharing.output.contentView.wantsLayer = YES;
+    sharing.output.delegate = sharing;
+    NSTextField *message = [NSTextField labelWithString:@""];
+    message.textColor = NSColor.whiteColor;
+    message.font = [NSFont systemFontOfSize:18 weight:NSFontWeightMedium];
+    message.alignment = NSTextAlignmentCenter;
+    message.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin | NSViewMaxYMargin;
+    message.frame = NSMakeRect(0,(b.h-32)/2,b.w,32);
+    [sharing.output.contentView addSubview:message];
+    sharing.message = message;
+}
+
+static void standby(BOOL empty) {
+    createOutput((Box){0,0,480,270});
+    sharing.output.title = @"DockWM – Presentation";
+    sharing.message.hidden = NO;
+    sharing.message.stringValue = empty ? @"No docked panes available" : @"Ready to present a pane";
+    [sharing.output setContentSize:NSMakeSize(480,270)];
+    if (empty) {
+        [sharing.output center];
+        [sharing.output orderFront:nil];
+    } else {
+        NSRect work = NSScreen.screens.firstObject.visibleFrame;
+        [sharing.output setFrameOrigin:NSMakePoint(NSMidX(work)-240,NSMinY(work))];
+        if (sharing.output.keyWindow && !testSources) [NSApp deactivate];
+        [sharing.output orderBack:nil];
+    }
+}
+
 static void installSharing(NSMenu *menu) {
     sharing = [Presenter new];
-    sharing.panes = [[NSMenu alloc] initWithTitle:@"Present a pane"];
-    [menu addItemWithTitle:@"Present a pane" action:nil keyEquivalent:@""].submenu = sharing.panes;
     menu.autoenablesItems = NO;
+    sharing.selectItem = [menu addItemWithTitle:@"Select a pane…" action:@selector(selectPane:) keyEquivalent:@""];
+    sharing.selectItem.target = sharing;
     sharing.pauseItem = [menu addItemWithTitle:@"Pause presentation" action:@selector(toggle:) keyEquivalent:@""];
     sharing.stopItem = [menu addItemWithTitle:@"Stop presenting" action:@selector(stop:) keyEquivalent:@""];
     sharing.pauseItem.target = sharing.stopItem.target = sharing;
     sharing.pauseItem.enabled = sharing.stopItem.enabled = NO;
     [menu addItem:[NSMenuItem separatorItem]];
-}
-
-void listPanes(const NSInteger *ids, int count) {
-    [sharing.panes removeAllItems];
-    for (int i=0;i<count;i++) {
-        NSInteger key = ids[i];
-        NSString *label = [NSString stringWithFormat:@"%d · %@",i+1,tabTitle(key)];
-        NSMenuItem *item = [sharing.panes addItemWithTitle:label action:@selector(selectPane:) keyEquivalent:@""];
-        item.target = sharing;
-        item.tag = key;
-        item.toolTip = attribute(element(key),kAXTitleAttribute);
-    }
+    for (NSString *name in @[NSApplicationDidResignActiveNotification,NSApplicationDidChangeScreenParametersNotification])
+        [NSNotificationCenter.defaultCenter addObserver:sharing selector:@selector(cancelSelection:) name:name object:nil];
+    [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown|NSEventMaskLeftMouseDown
+        handler:^NSEvent *(NSEvent *event) {
+            if (event.type == NSEventTypeKeyDown) {
+                if (shields && event.keyCode == 53) { endPicking(YES); return nil; }
+                if (sharing.source && sharing.output.keyWindow && event.keyCode == 49) {
+                    if (!event.isARepeat) [sharing toggle:nil];
+                    return nil;
+                }
+            } else if (event.window == sharing.output && !sharing.source &&
+                       event.locationInWindow.y < sharing.output.frame.size.height-30) {
+                dispatch_async(dispatch_get_main_queue(), ^{ beginPicking(); });
+            }
+            return event;
+        }];
+    standby(NO);
 }
 
 void present(NSInteger key, Box b) {
     BOOL opening = !sharing.source;
     sharing.source = key;
     sharing.area = b;
+    sharing.selectItem.title = key ? @"Show presentation" : @"Select a pane…";
     sharing.pauseItem.enabled = sharing.stopItem.enabled = key != 0;
     if (!key) {
         [sharing clear];
-        [sharing.output orderOut:nil];
         sharing.paused = NO;
+        standby(NO);
         return;
     }
-    if (!sharing.output) {
-        sharing.output = [[OutputWindow alloc] initWithContentRect:cocoa(b)
-            styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskFullSizeContentView
-            backing:NSBackingStoreBuffered defer:NO];
-        sharing.output.releasedWhenClosed = NO;
-        sharing.output.titlebarAppearsTransparent = YES;
-        sharing.output.backgroundColor = NSColor.blackColor;
-        sharing.output.contentView.wantsLayer = YES;
-        sharing.output.delegate = sharing;
-    }
+    createOutput(b);
+    sharing.message.hidden = YES;
     [sharing.output setContentSize:NSMakeSize(b.w,b.h)];
     if (opening) {
         [sharing.output setFrameOrigin:cocoa(b).origin];
-        [sharing.output makeKeyAndOrderFront:nil];
+        [sharing.output orderBack:nil];
     }
     [sharing refresh];
 }

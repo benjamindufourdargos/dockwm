@@ -41,13 +41,15 @@ Each connected display has an independent layout. On launch and when a new displ
 
 ## Present a pane
 
-1. Use disposable sample windows first. Choose **DockWM → Present a pane** and select the pane by number and active app. Hover over the item to check the window title.
-2. Allow screen recording for DockWM in **System Settings → Privacy & Security** if you trust this build. If macOS requests a restart, reopen DockWM and recreate the layout.
-3. Check the output locally before sharing. In Teams, share only the **DockWM – Presentation** window. Use the yellow minimize button to send it behind your apps. Check the Teams preview again.
-4. Click another DockWM tab in the selected pane to change what viewers see. Every tab you activate in that pane becomes visible to the audience.
-5. Close **DockWM – Presentation** or select **Stop presenting** to end the presentation. Check that sharing has stopped in Teams.
+1. Dock a disposable sample window first. Allow Screen Recording for DockWM in **System Settings → Privacy & Security** if you trust this build. If macOS requests a restart, reopen DockWM and recreate the layout.
+2. In Teams, choose **Share → Window → DockWM – Presentation**. The standby window sits behind other apps at the bottom of the main screen. It shows a message and captures nothing until you choose a pane.
+3. When Teams activates the window, hover over a docked pane and click the amber highlight. If Teams does not activate it, choose **DockWM → Select a pane…** in the Mac menu bar. If Teams does not list the standby window, select a pane first and then share the presentation window.
+4. Check the Teams preview. Changing tabs or adding a tab to the selected pane changes what the audience sees immediately. Choose **DockWM → Show presentation** to inspect the output. Press **Space** with the output focused to pause or resume, or use the DockWM menu. The yellow minimize button sends the output behind other apps.
+5. Stop sharing in Teams and choose **Stop presenting** in DockWM. The red close button also stops local capture and returns the same window to standby. If the meeting is still sharing it, the audience can see the next pane you select.
 
-DockWM matches the source by process, exact title and frame. Missing or ambiguous matches leave a black output. Check the output title for errors, then reselect the pane to retry. The picture can go black briefly while resizing or switching tabs. Closing or detaching the active window can expose the next tab. Removing the last window in the selected pane stops the output. The capture excludes audio. Native capture and Teams support are experimental and unverified.
+Selection uses pane geometry across displays and ignores floating windows. Press **Esc**, right-click, switch apps or release over another pane to cancel. When no panes are available, dock a window and activate the presentation again. DockWM never automatically selects a new pane.
+
+DockWM matches the source by process, exact title and frame. Missing or ambiguous matches leave a black output. Check the output title for errors, then stop presenting and reselect the pane to retry. The picture can go black briefly while resizing or switching tabs. Closing or detaching the active window can expose the next tab. Removing the last window in the selected pane returns the output to standby. The capture excludes audio. Native capture and Teams support are experimental and unverified.
 
 ### Local capture check
 
@@ -57,7 +59,7 @@ Quit DockWM and run the installed executable from Terminal after granting screen
 /Applications/DockWM.app/Contents/MacOS/DockWM.Mac --test-share
 ```
 
-Keep the pointer away from the sample windows. The test captures red and blue windows by their known window IDs and captures the covered output a second time. It checks color, dimensions, pause, resume and stop. It does not exercise Accessibility matching or Teams. Verify those separately using the steps above.
+Keep the pointer away from the sample windows. The test captures red and blue windows by their known window IDs and captures the covered output a second time. It checks standby window identity, color, dimensions, pause, resume and stop. It does not exercise interactive pane selection, Accessibility matching or Teams. Verify those separately using the steps above.
 
 ## Login and updates
 

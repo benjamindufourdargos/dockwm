@@ -18,8 +18,9 @@ internal sealed class Program : IWindows
     private delegate void MouseUp(int shift, int x, int y);
     private delegate void TabAction(nint id, int index);
     private delegate void ChoosePane(nint id);
-    [DllImport(Library)] private static extern void configureSharing(ChoosePane choose);
-    [DllImport(Library)] private static extern void listPanes([In] nint[] ids, int count);
+    private delegate nint Pick(PickPhase phase, int x, int y, out Box highlight);
+    [DllImport(Library)] private static extern int checkPicker(Pick pick);
+    [DllImport(Library)] private static extern void configureSharing(ChoosePane choose, Pick pick);
     [DllImport(Library)] private static extern void present(nint id, Box area);
     [DllImport(Library)] private static extern void testShare();
     [DllImport(Library)] private static extern void runDock(Tick tick, TabAction action, MouseUp mouseUp, int diagnostics);
@@ -39,7 +40,7 @@ internal sealed class Program : IWindows
     private readonly Updates updates = new();
     private readonly Desktop desktop;
     private readonly Presentation presentation = new();
-    private PanelNode[] listed = [];
+    private readonly PanePicker picker = new();
     private bool gripVisible;
     private delegate void DisplayFound(uint id, Box area, uint scale);
     private delegate void WindowFound(nint id, Box frame);
@@ -73,6 +74,16 @@ internal sealed class Program : IWindows
     }
     private Source current;
 
+    private nint PickAt(PickPhase phase, int x, int y, out Box highlight)
+    {
+        highlight = default;
+        if (phase == PickPhase.Begin && (desktop.Settling || desktop.DraggingStack || drag != 0)) return 0;
+        if (phase == PickPhase.Begin) shown = null;
+        var id = picker.Handle(desktop.Docks,phase,new(x,y),out var area);
+        highlight = new(area);
+        return id;
+    }
+
     private void Choose(nint id)
     {
         presentation.Choose(desktop.Docks.Group(id),id);
@@ -81,13 +92,7 @@ internal sealed class Program : IWindows
 
     private void SyncSharing(bool force = false)
     {
-        if (!listed.SequenceEqual(desktop.Docks.Active))
-        {
-            listed = desktop.Docks.Active.ToArray();
-            var ids = listed.SelectMany(t => t.Leaves).Where(p => p.Active != 0).Select(p => p.Active).ToArray();
-            listPanes(ids,ids.Length);
-        }
-        var source = presentation.FollowAll(listed);
+        var source = presentation.FollowAll(desktop.Docks.Active);
         if (!force && current == source) return;
         current = source;
         present(source.Window,new(source.Area));
@@ -116,7 +121,7 @@ internal sealed class Program : IWindows
     private void Poll(int down, int shift, int x, int y, Box screen)
     {
         updates.Poll();
-        if (desktop.DraggingStack) return;
+        if (desktop.DraggingStack || picker.Active) return;
         var cursor = new Point(x,y);
         var now = Environment.TickCount64;
         desktop.VerifyDrop(now,down != 0);
@@ -202,7 +207,12 @@ internal sealed class Program : IWindows
                 x == -42 && y == 80 && screen.Rect == new Rectangle(-1200,25,1200,800),
                 (id,index) => tab = id == 3 && index == -1,
                 (shift,x,y) => released = shift == 1 && x == -42 && y == 80);
-            return pointer && tab && released ? 0 : 1;
+            int pickerCheck = checkPicker((PickPhase phase, int x, int y, out Box highlight) =>
+            {
+                highlight = new(-1200,25,1200,800);
+                return phase == PickPhase.Release && x == -42 && y == 80 ? 17 : 0;
+            });
+            return pointer && tab && released && pickerCheck == 1 ? 0 : 1;
         }
         if (args is ["--test-share"])
         {
@@ -212,15 +222,16 @@ internal sealed class Program : IWindows
         bool diagnostics = args is ["--diagnose-drops"];
         var app = new Program(diagnostics);
         ChoosePane choose = app.Choose;
-        configureSharing(choose);
+        Pick pick = app.PickAt;
+        configureSharing(choose,pick);
         StackAction stack = app.Stack;
         configureStack(stack);
         runDock(app.Poll, (id,index) => {
-            if (index == -2) app.listed = [];
-            else app.desktop.Tab(id,index);
+            if (index != -2) app.desktop.Tab(id,index);
         }, app.OnMouseUp, diagnostics ? 1 : 0);
         GC.KeepAlive(stack);
         GC.KeepAlive(choose);
+        GC.KeepAlive(pick);
         return 0;
     }
 }
