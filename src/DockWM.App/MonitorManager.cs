@@ -108,7 +108,7 @@ internal sealed partial class Program
         static bool NeedsRepair(PanelNode tree)=>tree.Leaves.Any(p=>p.Tabs.Any(h=>
             !IsIconic(h) && !IsZoomed(h) && IsWindowVisible(h) && Frame(h)!=p.Content));
 
-        PauseMissingDisplay(screens);
+        StopIfDisplayMissing(screens);
         if(detectAtStartup)
             foreach(var screen in screens)
                 if(docks[screen]==null && !docks.Screens.Any(old=>old.Id==screen.Id))
@@ -139,16 +139,16 @@ internal sealed partial class Program
         }
     }
 
-    void PauseMissingDisplay(Display[] screens)
+    void StopIfDisplayMissing(Display[] screens)
     {
-        if(presenter is not {Paused:false} output)return;
+        if(presenter is not {Idle:false} output)return;
         if(!screens.Any(s=>docks[s]?.Leaves.Any(p=>p.Id==output.PanelId)==true))
-            output.TogglePause();
+            output.Stop();
     }
 
     nint DisplayMessage(nint hwnd,int message,nint param,nint data,ref bool handled)
     {
-        if(message==0x007e && presenter is {Paused:false})PauseMissingDisplay(Displays());
+        if(message==0x007e && presenter is {Idle:false})StopIfDisplayMissing(Displays());
         // PBT_POWERSETTINGCHANGE: GUID, DWORD length, DWORD lid state.
         if(message==0x0218 && param==0x8013 && data!=0 &&
            Marshal.PtrToStructure<Guid>(data)==LidSwitch && Marshal.ReadInt32(data,16)==4)
