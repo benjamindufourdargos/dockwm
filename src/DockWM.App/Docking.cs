@@ -38,6 +38,7 @@ internal sealed partial class Program
     void OnFocus(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
     {
         if(h==0 || h!=GetForegroundWindow())return;
+        if(presenter is {Idle:true} output && h==output.Handle)output.RequestChoices();
         foreach(var strip in bars.Values)strip.SyncForeground(h);
         if((displayDelay.IsEnabled && checksRemaining==3) || bars.Values.Any(b=>b.MovingPane))return;
         if(Group(h)?.Find(h) is not {} pane)return;
@@ -349,7 +350,7 @@ internal sealed partial class Program
         };
         timer.Start();
         menu.Show(point,items);
-        return correct && !overlay.IsVisible && presenter==null;
+        return correct && !overlay.IsVisible && presenter is {Idle:true};
     }
 
     int Smoke(nint a,nint b,nint c,nint d)

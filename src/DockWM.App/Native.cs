@@ -15,6 +15,11 @@ internal static partial class Native
     [DllImport(User, SetLastError=true)] internal static extern nint SetWinEventHook(uint first,uint last,nint module,EventProc proc,uint pid,uint tid,uint flags);
     [DllImport(User)] internal static extern bool UnhookWinEvent(nint hook);
     [DllImport(User)] internal static extern bool GetCursorPos(out Point pos);
+    [DllImport(User)] internal static extern nint SetCapture(nint hwnd);
+    [DllImport(User)] internal static extern nint GetCapture();
+    [DllImport(User)] internal static extern bool ReleaseCapture();
+    [DllImport(User,CharSet=CharSet.Unicode)] internal static extern int RegisterWindowMessage(string name);
+    [DllImport(User)] internal static extern bool ClientToScreen(nint hwnd,ref Point point);
     [DllImport(User)] internal static extern nint WindowFromPoint(Point point);
     [DllImport(User)] internal static extern nint GetAncestor(nint window,uint flags);
     [DllImport(User,CharSet=CharSet.Unicode)]

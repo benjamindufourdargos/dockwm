@@ -121,9 +121,14 @@ After a display change, DockWM waits for Windows to finish restoring positions. 
 ![An editor stays on the left of the desktop. The audience sees only the dashboard from the tabbed pane on the right.](docs/presentation.svg)
 
 1. Dock the app you want to share. You can start with one window or a pane that already has tabs.
-2. Click the DockWM icon in the Windows notification area and choose **Present a pane**. Hover over a name to highlight the corresponding pane in translucent amber, then click to select it. Panes from all connected displays appear in one list.
-3. DockWM opens the presentation at the bottom edge of the screen with the controls hidden. It requests focus once so the window is recent when you open the sharing picker.
-4. In Teams, select **Share → Window → DockWM – Presentation**. The window is ready to share without any extra steps.
+2. In Teams or another meeting app, choose **Share → Window → DockWM – Presentation**. DockWM keeps one window ready at the bottom edge of the screen without capturing any pane. Viewers may see the standby message until you select a pane.
+3. When the meeting app activates DockWM, move the pointer over your docked panes. The pane under the pointer lights up in amber. Click it to present its active tab. Press **Esc** or right-click to cancel.
+
+Selection uses the pane boundaries across connected displays. A floating window over a pane is ignored. The selection click does not reach the app underneath. Releasing over another pane or switching apps cancels the selection.
+
+The taskbar button appears as soon as the meeting app brings DockWM to the foreground, before you choose a pane. It stays available during presentation and pause. Canceling the selection or stopping the presentation hides it. If no pane lights up, click the DockWM notification area icon and choose **Select pane on desktop** to start the same selection manually. This command requires at least one docked window. If your meeting app omits the standby window, select a pane first and then share **DockWM – Presentation**. The **Present a pane** submenu also lets you choose by name.
+
+If there are no docked panes when you activate the presentation, **No docked panes available** appears in the center of the screen. Viewers see that message while you build your layout. Dock as many windows as you like, then click the presentation window or its taskbar button to check for panes again. Hover to highlight a pane and click to present it. DockWM never selects the first new pane automatically. Click **×** to return to standby. The same message appears if the last pane closes during capture.
 
 To add another window during the presentation, hold **Shift** and drag its title bar to the center of the shared pane. The audience sees the new tab as soon as you drop it. You can switch between tabs without restarting the share.
 
@@ -136,7 +141,11 @@ The presentation follows a stack when you move it using the grip. Merging either
 > [!IMPORTANT]
 > Every tab you activate in the selected pane becomes visible to the audience. Before opening sensitive content, press **Space** while the presentation window has focus to pause. Press **Space** again to resume.
 
-Click **DockWM – Presentation** on the Windows taskbar to inspect the preview. Hover over the preview to show its controls over the image. Viewers can see the controls until half a second after the pointer leaves. Switching apps leaves the preview in place. Click **Minimize** to send it behind your apps at the bottom edge while keeping the full image available to Teams. Stop sharing in Teams, then choose **Stop presenting** in the DockWM tray menu or click **×** on the preview. The menu command stays available while the presentation is paused or in the background.
+During a presentation, click **DockWM – Presentation** on the Windows taskbar to inspect the preview. Hover over the preview to show its controls over the image. Viewers can see the controls until half a second after the pointer leaves. Switching apps leaves the preview in place. Click **Minimize** to send it behind your apps at the bottom edge while keeping the full image available to Teams.
+
+Stopping the share in your meeting app ends transmission, but DockWM keeps capturing locally. Choose **Stop presenting** in the DockWM tray menu or click **×** on the preview to release the capture, remove the taskbar button and return the window to standby.
+
+Stopping DockWM's capture does not end the meeting share. If you leave the share running, viewers will see the next pane you select.
 
 DockWM uses Windows Graphics Capture to mirror the active window locally. It does not record or transmit the frames. Other floating windows, separate dialogs and audio are outside the DockWM capture. Protected content may appear black.
 

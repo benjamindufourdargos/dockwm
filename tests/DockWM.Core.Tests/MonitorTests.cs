@@ -20,6 +20,21 @@ public class MonitorTests
     }
 
     [Fact]
+    public void PresentationTargetsOnlyOccupiedPanesOnConnectedDisplays()
+    {
+        docks.Set(Left,docks[Left]!.Insert(5,4,DockZone.Bottom));
+        Assert.Equal((nint)3,docks.OccupiedPaneAt(new(-601,400))!.Active);
+        Assert.Equal((nint)4,docks.OccupiedPaneAt(new(-600,399))!.Active);
+        Assert.Equal((nint)5,docks.OccupiedPaneAt(new(-600,400))!.Active);
+        Assert.Equal((nint)1,docks.OccupiedPaneAt(new(0,400))!.Active);
+        Assert.Null(docks.OccupiedPaneAt(new(-600,800)));
+        docks.Set(Main,new Pane(Main.Work,[],0));
+        Assert.Null(docks.OccupiedPaneAt(new(0,400)));
+        docks.Reconcile([Main],t=>t);
+        Assert.Null(docks.OccupiedPaneAt(new(-600,400)));
+    }
+
+    [Fact]
     public void SameDisplaysRetryTransientFailureWithoutLosingTabIdentity()
     {
         var left=docks[Left]!;

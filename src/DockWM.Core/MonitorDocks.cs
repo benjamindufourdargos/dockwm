@@ -11,6 +11,8 @@ public sealed class MonitorDocks
     public PanelNode? this[Display screen] => trees.GetValueOrDefault(screen.Id);
     public IEnumerable<PanelNode> Active => Screens.Select(s=>this[s]).OfType<PanelNode>();
     public Display? At(Point point)=>Screens.FirstOrDefault(s=>s.Work.Contains(point));
+    public Pane? OccupiedPaneAt(Point point)=>At(point) is {} screen
+        ? this[screen]?.Leaves.FirstOrDefault(p=>p.Active!=0 && p.Area.Contains(point)) : null;
     public PanelNode? Group(nint h)=>Active.FirstOrDefault(t=>t.Find(h)!=null);
     public bool Contains(nint h)=>trees.Values.Any(t=>t.Find(h)!=null);
 

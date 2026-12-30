@@ -70,6 +70,7 @@ internal sealed partial class Program
         Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;app.Dispatcher.InvokeAsync(()=>app.Shutdown());};
         try
         {
+            using var menu=new TrayMenu(HighlightSelection);
             if(demoMode || smoke || testShare)
             {
                 demo=[];
@@ -97,7 +98,7 @@ internal sealed partial class Program
             var title=$"DockWM v{version} (local build)";
 #endif
             ConfigureScreens(smoke || testShare);
-            using var menu=new TrayMenu(HighlightSelection);
+            if(!testShare)PreparePresentation(PointerOverTaskbar);
             using var icon=new System.Drawing.Icon(typeof(Program).Assembly.GetManifestResourceStream("DockWM.ico")!,Forms.SystemInformation.SmallIconSize);
             using var tray = new Forms.NotifyIcon
             {
