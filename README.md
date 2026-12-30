@@ -26,7 +26,7 @@ Append `AUTOSTART=0` to skip automatic startup or `LAUNCH=0` to skip opening Doc
 
 [Code signing policy](docs/code-signing.md) · [Privacy policy](docs/privacy.md)
 
-DockWM has applied for free code signing through [SignPath Foundation](https://signpath.org/). Versions 0.1.0 through 0.1.7 are unsigned. Windows may display an unknown publisher warning. DockWM is not in the public WinGet catalog yet. See [packaging instructions](packaging/README.md) to build the MSI.
+DockWM has applied for free code signing through [SignPath Foundation](https://signpath.org/). Versions 0.1.0 through 0.1.8 are unsigned. Windows may display an unknown publisher warning. DockWM is not in the public WinGet catalog yet. See [packaging instructions](packaging/README.md) to build the MSI.
 
 Left-click or right-click the DockWM tray icon to see the running version and edition (MSI or local build) at the top of the menu. Select **View on GitHub** to open the project in your browser.
 
