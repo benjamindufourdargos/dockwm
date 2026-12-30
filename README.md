@@ -12,7 +12,7 @@ On an ultrawide monitor, you can also [present one pane in Teams](#present-one-p
 
 ## macOS preview
 
-The [experimental Mac port](packaging/macos/README.md) shares the layout engine with Windows. Build it on a Mac with the .NET 10 SDK and Apple command line tools. It targets macOS 14 or later and requires Accessibility access. [Presenting a pane on Mac](packaging/macos/README.md#present-a-pane) also requires Screen Recording permission. Native Mac gestures, capture and Teams compatibility still need validation. The installer, demo and detailed controls below apply to Windows.
+The [Mac preview](packaging/macos/README.md) targets macOS 14 or later. Choose the Apple silicon or Intel ZIP from the macOS preview workflow. The app includes .NET and requires Accessibility access. [Presenting a pane on Mac](packaging/macos/README.md#present-a-pane) also requires Screen Recording permission. Builds are not notarized. Native interactions and Teams compatibility still need validation. The installer, demo and detailed controls below apply to Windows.
 
 ## Install on Windows x64
 

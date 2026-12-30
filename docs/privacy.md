@@ -4,7 +4,7 @@ DockWM has no accounts, analytics or crash reporting service. The maintainer and
 
 ## Window management and presentation
 
-The macOS preview uses Accessibility access to identify, move, resize and raise standard windows. It checks the pointer, mouse button and Shift state and reads window positions, app names and tab titles locally. It keeps the layout in memory. The Mac preview has no update service.
+The macOS preview uses Accessibility access to identify, move, resize and raise standard windows. It checks the pointer, mouse button and Shift state and reads window positions, app names and tab titles locally. It keeps display layouts and custom labels in memory.
 
 When presenting on macOS, DockWM uses ScreenCaptureKit to list available windows and match the active tab by process, title and frame. It requests video of that window alone, including its cursor, without audio. It displays the frames locally without saving or transmitting them. The optional local capture test uses dedicated sample windows. Sharing the output through a meeting service sends its contents to that service.
 
@@ -13,6 +13,8 @@ DockWM uses Windows events, window handles, app names, titles and positions loca
 When you start a presentation, Windows Graphics Capture mirrors the active window of the chosen pane into a local window. DockWM does not record or upload those frames. If you share that window in Teams or another meeting app, the meeting service handles the transmission under its own privacy policy. Switching tabs can reveal the next window to participants.
 
 ## Updates
+
+The Mac preview contacts GitHub at startup, daily and on manual request. GitHub receives the DockWM version, IP address and normal request information. Downloads identify the selected CPU architecture. Window titles, labels, display layouts and captured content stay out of these requests. A verified update is staged in a temporary directory. Installation requires confirmation.
 
 The MSI edition from 0.1.1 checks GitHub Releases at startup, every 24 hours and on manual request. It automatically downloads newer stable installers. GitHub and its download infrastructure receive normal web request information including your IP address. The release check sends the DockWM version in the User-Agent header. The requests contain no window titles, layouts or presentation content. See the [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 

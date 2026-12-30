@@ -19,6 +19,9 @@ xcrun clang -dynamiclib -fobjc-arc -fblocks -mmacosx-version-min=14.0 \
   -framework AVFoundation -framework CoreMedia -framework QuartzCore src/DockWM.Mac/DockMac.m \
   -o "$bin/libDockMac.dylib"
 cp packaging/macos/Info.plist "$app/Contents/"
+version=$(dotnet msbuild src/DockWM.Mac/DockWM.Mac.csproj -getProperty:Version)
+plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
 for library in "$bin"/*.dylib; do
   codesign --force --sign - "$library"
 done

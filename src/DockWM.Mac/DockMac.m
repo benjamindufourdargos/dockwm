@@ -200,11 +200,13 @@ static void trackStack(int phase) {
 @property NSPoint start;
 @property NSRect original;
 @property BOOL dragged;
+@property BOOL editing;
 @end
 @implementation DockTab
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (void)mouseDown:(NSEvent *)event {
-    if (event.clickCount == 2) {
+    self.editing = event.clickCount == 2;
+    if (self.editing) {
         NSInteger key = self.tag;
         NSAlert *alert = [NSAlert new];
         alert.messageText = @"Rename tab";
@@ -230,6 +232,7 @@ static void trackStack(int phase) {
     self.dragged = NO;
 }
 - (void)mouseDragged:(NSEvent *)event {
+    if (self.editing) return;
     CGFloat dx = event.locationInWindow.x - self.start.x;
     if (fabs(dx)<3 && !self.dragged) return;
     self.dragged = YES;
@@ -238,6 +241,7 @@ static void trackStack(int phase) {
     self.frame = NSOffsetRect(self.original,dx,0);
 }
 - (void)mouseUp:(NSEvent *)event {
+    if (self.editing) return;
     self.frame = self.original;
     NSPoint p = event.locationInWindow;
     if (p.x >= self.offset && NSPointInRect(p,strip.contentView.bounds))

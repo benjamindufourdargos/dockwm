@@ -1,14 +1,10 @@
 # DockWM for macOS · experimental preview
 
-Build on the Mac that will run DockWM. The target is macOS 14 or newer. The script selects Apple silicon or Intel based on the current shell architecture. It requires the .NET 10 SDK and Apple command line tools with a macOS SDK. Check them with `dotnet --version` and `xcrun --find clang`.
+## Install the preview
 
-From the extracted source folder or repository root, run
+Use macOS 14 or later. In **Apple menu → About This Mac**, look for the chip or processor. Choose `DockWM-macOS-arm64.zip` for Apple silicon or `DockWM-macOS-x64.zip` for Intel. Double-click the ZIP in Finder. The .NET runtime is included.
 
-```bash
-bash packaging/macos/build.sh
-```
-
-The last line gives the paths to DockWM.app and its ZIP under `artifacts/`. The app includes the .NET runtime. The script checks the native bridge before creating the ZIP. A local ad hoc signature is used. Downloaded builds have no Developer ID signature or Apple notarization and Gatekeeper may block them. Prefer building locally.
+These builds use an ad hoc signature. They have no Apple Developer ID signature or notarization. Gatekeeper may block downloaded copies. Only open a build you trust. See [Apple's guidance](https://support.apple.com/en-us/102445).
 
 1. Copy the generated DockWM.app to Applications and open it. Look for **DockWM** in the menu bar.
 2. If you trust this build, allow DockWM under **System Settings → Privacy & Security → Accessibility**. This grants broad control over other apps. See [Apple's guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac). A warning symbol beside DockWM indicates missing permission.
@@ -22,6 +18,14 @@ Use separate windows in the same Space. Keep them out of full screen. Drag by th
 - Shift-drag C to the lower edge of B. Drag the divider of A without Shift and check that B and C follow.
 - Shift-drag D to the center of C. Hover at the pane's top edge to show the tabs. Click a tab to raise it. Drag a tab within the bar to reorder it. Release outside to cancel.
 - Drag D normally to detach. Try docking again and release Shift first. The preview should disappear and D should stay floating.
+
+## Displays and tabs
+
+Each connected display has an independent layout. On launch and when a new display appears, DockWM looks for existing splits and aligned windows. It can adjust matching frames to the work area. It keeps disconnected layouts in memory and tries to restore them if the same display returns. Closing a window or dragging it away removes it from its previous layout.
+
+- Double-click a tab to name it. Save an empty name to use the app name again. Labels last until the window or DockWM closes.
+- Hold Shift near the top of a stack and drag the grip to move all tabs to another pane or screen. Release the mouse first. A center drop merges stacks. Press Esc or release Shift first to cancel.
+- Drag an ordinary title bar to detach that window. Shift-drag it to dock it on another display.
 
 ## Present a pane
 
@@ -43,8 +47,25 @@ Quit DockWM and run the installed executable from Terminal after granting screen
 
 Keep the pointer away from the sample windows. The test captures red and blue windows by their known window IDs and captures the covered output a second time. It checks color, dimensions, pause, resume and stop. It does not exercise Accessibility matching or Teams. Verify those separately using the steps above.
 
-## Scope
+## Login and updates
 
-This preview uses one layout on the first display you dock on. Quit and reopen after display configuration changes. Other Spaces, macOS full screen, Stage Manager and native tiling interactions are untested. macOS or the app may constrain window sizes or override a drop. DockWM tries to restore frames after a refused placement. Only standard movable and resizable Accessibility windows are eligible. Very quick gestures can be missed because DockWM samples mouse state.
+**Open at login** is optional. macOS may require approval in Login Items.
 
-Tabs overlap in the same area. The strip appears on hover and selection tracks clicks in the strip. There is no tab renaming, stack grip, automatic layout detection, automatic startup or update service. Native Mac interaction tests are still pending.
+The app checks the latest stable GitHub release at startup and daily. **Check for updates** runs the same check. If a newer release contains a matching Mac ZIP, DockWM downloads it to a temporary directory, verifies its GitHub SHA-256 digest and checks the bundle signature. Choose **Install DockWM…** and confirm to replace the app and restart. Layouts and presentations end on restart. Installation requires write access to the app location. Permissions may need to be granted again.
+
+GitHub Actions artifacts do not trigger updates. Publishing a compatible ZIP in a stable release is a separate step. This branch does not publish releases.
+
+## Build from source
+
+On a Mac with the .NET 10 SDK and Apple command line tools, run these commands from the repository root.
+
+```bash
+dotnet test tests/DockWM.Core.Tests -c Release
+bash packaging/macos/build.sh
+```
+
+The script selects the current shell architecture, signs the bundle locally, checks the native bridge, creates the ZIP and repeats the checks after extraction. Output is under `artifacts/osx-<architecture>/`.
+
+## Limitations
+
+Only standard movable and resizable Accessibility windows are eligible. Some apps constrain window sizes or override drops. DockWM tries to restore frames after a refused placement. Rapid gestures can be missed. Windows in other Spaces, full screen, Stage Manager and native tiling interactions are untested. Selection follows clicks in the tab strip. Merging a presented stack or disconnecting its display stops the presentation. Select the intended pane again before sharing. Validate capture, login, updates and gestures on a Mac before relying on them.

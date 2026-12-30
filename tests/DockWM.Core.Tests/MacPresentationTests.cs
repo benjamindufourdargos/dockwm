@@ -24,6 +24,20 @@ public class MacPresentationTests
     }
 
     [Fact]
+    public void SelectionTravelsAcrossDisplaysAndEndsWhenEitherStackMerges()
+    {
+        var other = new Pane(new(-1200,0,1200,800),[3,4],3);
+        presentation.Choose(stack,2);
+        var moved = stack.Arrange(other.Area);
+        Assert.Equal(new Source(1,other.Area),presentation.FollowAll([other.Arrange(Area),moved]));
+        presentation.Merging(other.Id,stack.Id);
+        Assert.Equal(default,presentation.FollowAll([moved]));
+        presentation.Choose(other,3);
+        presentation.Merging(other.Id,stack.Id);
+        Assert.Equal(default,presentation.FollowAll([other]));
+    }
+
+    [Fact]
     public void LosingPaneOrStoppingDoesNotResumeWithReusedWindowOrArea()
     {
         presentation.Choose(stack,1);
