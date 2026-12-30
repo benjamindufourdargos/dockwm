@@ -15,8 +15,8 @@ esac
 verify_app() {
   local bundle="$1"
   codesign --verify --strict "$bundle"
-  xcrun lipo -verify_arch "$cpu" "$bundle/Contents/MacOS/DockWM.Mac"
-  xcrun lipo -verify_arch "$cpu" "$bundle/Contents/MacOS/libDockMac.dylib"
+  xcrun lipo "$bundle/Contents/MacOS/DockWM.Mac" -verify_arch "$cpu"
+  xcrun lipo "$bundle/Contents/MacOS/libDockMac.dylib" -verify_arch "$cpu"
   if [[ "$arch" == "$host" ]]; then
     "$bundle/Contents/MacOS/DockWM.Mac" --check-bridge
   else
