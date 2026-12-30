@@ -32,28 +32,8 @@ internal sealed partial class Program
         if(moving==0 && floating==null)Render(default);
     }
 
-    List<TrayItem> PaneChoices()
-    {
-        var choices=new List<TrayItem>();
-        foreach(var pane in docks.Active.SelectMany(tree=>tree.Leaves))
-        {
-            if(pane.Active==0)continue;
-            var id=pane.Id;
-            var names=string.Join(" · ",pane.Tabs.Select(h=>tabNames.Get(h) ?? AppName(h))).Replace("&","&&");
-            choices.Add(new(names,()=>presenter?.Follow(id),presenter?.PanelId==id,id));
-        }
-        if(choices.Count==0)choices.Add(new("Hold Shift and drag a window to dock it first"));
-        return choices;
-    }
-
-    List<TrayItem> PresentationItems()
-    {
-        var items=new List<TrayItem>{new("Present a pane",Children:PaneChoices())};
-        if(presenter is {Idle:false} or {NoDock:true})items.Add(new("Stop presenting",presenter.Stop));
-        else if(presenter!=null && docks.Active.Any(t=>t.Leaves.Any(p=>p.Active!=0)))
-            items.Add(new("Select pane on desktop",presenter.SelectOnDesktop));
-        return items;
-    }
+    TrayItem? StopPresentationItem()=>presenter is {Idle:false} or {NoDock:true}
+        ? new("Stop presenting",presenter.Stop) : null;
 
     [DllImport("user32.dll")]
     internal static extern nint SendMessageW(nint window,int message,nint param,nint data);
@@ -181,7 +161,7 @@ internal sealed partial class Program
         one.Activate();
         if(GetCapture()==handle || overlay.IsVisible || !output.Idle)return 129;
         Console.WriteLine("Escape and focus loss release the mouse without presenting OK");
-        PresentationItems().Single(i=>i.Text=="Select pane on desktop").Run!();
+        output.Activate();
         await Task.Delay(200);
         Pointer(0x200,cx,cy);
         Pointer(0x201,cx,cy);
@@ -325,18 +305,17 @@ internal sealed partial class Program
         output.Caption.CloseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if(!output.Idle || output.Handle!=handle || !IsWindow(handle) || output.Taskbar.ButtonVisible!=false)return 110;
         Console.WriteLine("Pause, pane removal and returning to standby OK");
-        if(PresentationItems().Count!=1)return 113;
+        if(StopPresentationItem()!=null)return 113;
         docks.Set(screen,layout);
-        PresentationItems()[0].Children![0].Run!();
+        output.Follow(layout.Id);
         if(!await WaitFor(a,2))return 114;
         var preview=output.Handle;
-        var items=PresentationItems();
-        if(items.Count!=2 || items[1].Text!="Stop presenting" || !items[0].Children![0].Checked ||
-            output.Taskbar.ButtonVisible!=true)return 115;
-        items[1].Run!();
+        var stop=StopPresentationItem();
+        if(stop?.Text!="Stop presenting" || output.Taskbar.ButtonVisible!=true)return 115;
+        stop.Run!();
         if(!output.Idle || preview!=handle || !IsWindow(preview) || output.Displayed!=0 ||
             output.CapturesCursor || !IsWindow(a) || !IsWindow(b))return 116;
-        if(!await ReceiveStandby() || PresentationItems().Any(i=>i.Text=="Stop presenting") ||
+        if(!await ReceiveStandby() || StopPresentationItem()!=null ||
             output.Taskbar.ButtonVisible!=false)return 117;
         Console.WriteLine("Taskbar button added during presentation and removed on stop with the same window OK");
         return 0;
@@ -458,7 +437,7 @@ internal sealed class Presentation : Window
     }
 
     public bool Behind {get; private set;}
-    internal void SelectOnDesktop()
+    void SelectOnDesktop()
     {
         if(!Idle)return;
         Activate();

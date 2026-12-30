@@ -70,7 +70,7 @@ internal sealed partial class Program
         Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;app.Dispatcher.InvokeAsync(()=>app.Shutdown());};
         try
         {
-            using var menu=new TrayMenu(HighlightSelection);
+            using var menu=new TrayMenu();
             if(demoMode || smoke || testShare)
             {
                 demo=[];
@@ -115,8 +115,11 @@ internal sealed partial class Program
             {
                 if(e.Button is not (Forms.MouseButtons.Left or Forms.MouseButtons.Right))return;
                 var items=new List<TrayItem>{new(title),new("View on GitHub",OpenRepository),TrayItem.Separator};
-                items.AddRange(PresentationItems());
-                items.Add(TrayItem.Separator);
+                if(StopPresentationItem() is {} stop)
+                {
+                    items.Add(stop);
+                    items.Add(TrayItem.Separator);
+                }
                 updates?.AddTo(items);
                 items.Add(new("Quit DockWM",()=>{if(updates!=null)updates.Quit();else app.Shutdown();}));
                 menu.Show(Forms.Cursor.Position,items);

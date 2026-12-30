@@ -330,26 +330,14 @@ internal sealed partial class Program
         OnWindowLifecycle(0,0x8001,h,0,0,0,0);
     }
 
-    // Simulate WM_MENUSELECT on the dedicated popup without moving the real pointer.
-    bool CheckMenuHighlight(Point point,int index,Rectangle expected)
+    bool CheckPaneHighlight(Point point,Rectangle expected)
     {
-        using var menu=new TrayMenu(HighlightSelection);
-        using var timer=new System.Windows.Forms.Timer{Interval=80};
-        var items=PresentationItems();
-        var pane=items[0].Children![index].Pane!.Value;
-        bool correct=false;
-        timer.Tick+=(_,_)=>
-        {
-            timer.Stop();
-            var focus=GetForegroundWindow();
-            menu.TestSelection(pane);
-            correct=overlay.IsVisible && Bounds(surface)==expected && overlay.Background==PresentationFill &&
-                ((System.Windows.Controls.Border)overlay.Content).BorderBrush==System.Windows.Media.Brushes.Orange &&
-                GetForegroundWindow()==focus;
-            SendMessageW(menu.Handle,0x1f,0,0); // WM_CANCELMODE
-        };
-        timer.Start();
-        menu.Show(point,items);
+        var focus=GetForegroundWindow();
+        HighlightSelection(docks.OccupiedPaneAt(point)?.Id);
+        bool correct=overlay.IsVisible && Bounds(surface)==expected && overlay.Background==PresentationFill &&
+            ((System.Windows.Controls.Border)overlay.Content).BorderBrush==System.Windows.Media.Brushes.Orange &&
+            GetForegroundWindow()==focus;
+        HighlightSelection(null);
         return correct && !overlay.IsVisible && presenter is {Idle:true};
     }
 
@@ -361,31 +349,25 @@ internal sealed partial class Program
         static Point Center(Rectangle r)=>new(r.Left+r.Width/2,r.Top+r.Height/2);
         var origin=Frame(a);
         Console.WriteLine($"Detected {docks.Screens.Length} display(s)");
-        var choices=PresentationItems()[0].Children!;
-        if(choices.Count!=1 || choices[0].Run!=null)return 87;
-        // Exercise the menu transition even when only one monitor is connected.
+        if(StopPresentationItem()!=null)return 87;
         var physical=docks.Screens;
         var second=new Display("test","Second",area with {X=area.Right},screen.Dpi);
         docks.Reconcile([screen,second],Restore);
         docks.Set(screen,new Pane(area,[a],a));
         // First hover in a new process, before any docking preview.
-        if(!CheckMenuHighlight(Center(area),0,area))return 99;
-        Console.WriteLine("First selection in native presentation menu highlights the pane OK");
+        if(!CheckPaneHighlight(Center(area),area))return 99;
+        Console.WriteLine("First desktop selection highlights the pane OK");
         docks.Set(second,new Pane(second.Work,[b],b));
-        choices=PresentationItems()[0].Children!;
         var sampleName=System.Diagnostics.FileVersionInfo.GetVersionInfo(Environment.ProcessPath!).FileDescription;
         if(string.IsNullOrWhiteSpace(sampleName) || Native.AppName(a)!=sampleName || Native.AppName(b)!=sampleName)return 27;
-        if(choices.Count!=2 || choices[0].Text!=sampleName ||
-            choices[1].Text!=sampleName ||
-            choices.Any(item=>item.Children!=null))return 88;
+        if(docks.OccupiedPaneAt(Center(second.Work))?.Active!=b)return 88;
         docks.Reconcile([screen],Restore);
-        choices=PresentationItems()[0].Children!;
-        if(choices.Count!=1 || choices[0].Text!=sampleName)return 89;
+        if(docks.Active.Count()!=1 || docks.OccupiedPaneAt(Center(area))?.Active!=a)return 89;
         Console.WriteLine($"Executable description fallback used for both sample windows: {sampleName}");
         docks.Set(screen,null);
         docks.Set(second,null);
         docks.Reconcile(physical,Restore);
-        Console.WriteLine("Single presentation list across displays and after disconnect OK");
+        Console.WriteLine("Pane selection across displays and after disconnect OK");
         foreach(var other in docks.Screens.Where(s=>s!=screen))
         {
             foreach(var target in new[]{screen,other,screen,other,screen})
@@ -711,12 +693,9 @@ internal sealed partial class Program
             if(actual.Location!=expected.Area.Location || actual.Width!=expected.Area.Width || actual.Height<=0)return 22;
         }
         Console.WriteLine("Two independent tab groups and tab strip positions OK");
-        choices=PresentationItems()[0].Children!;
-        if(choices.Count!=2 || choices[0].Text!=$"Work · {sampleName}" ||
-            choices.Any(item=>item.Children!=null))return 90;
-        Console.WriteLine("Direct presentation choices on a single docked display OK");
-        if(!CheckMenuHighlight(Center(left),0,left) || !CheckMenuHighlight(Center(left),1,right))return 91;
-        Console.WriteLine("Native menu highlights both panes in amber and clears on dismissal OK");
+        if(StopPresentationItem()!=null)return 90;
+        if(!CheckPaneHighlight(Center(left),left) || !CheckPaneHighlight(Center(right),right))return 91;
+        Console.WriteLine("Desktop selection highlights both panes in amber and clears on dismissal OK");
         var saved=Group(a)!;
         var gripBar=bars[a];
         var overGrip=new Point(left.Left+10,left.Top+5);

@@ -85,7 +85,7 @@ DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab 
 | Cancel a drop | Release Shift before releasing the mouse button. |
 | Resize neighboring panes | Drag a shared edge without Shift. |
 | Show tabs | Hover briefly over the top edge of a stack or hold **Shift** within its top 120 pixels. The tabs stay above their stack and below unrelated foreground windows. When you move away, only the bottom five pixels remain visible. Clicks pass through this strip and the window keeps its full height. |
-| Identify a window | Tabs and the presentation menu prefer your custom label, then the Windows app catalog name matched by app ID or an unambiguous direct shortcut. Fallbacks are the file description, product name and process name, in that order. Hover over a tab to see the current window title. |
+| Identify a window | Tabs prefer your custom label, then the Windows app catalog name matched by app ID or an unambiguous direct shortcut. Fallbacks are the file description, product name and process name, in that order. Hover over a tab to see the current window title. |
 | Rename a tab | Double-click a tab to edit its current window title or your previous label. Press Enter to save, Esc to cancel, or clear the field and press Enter to restore the app name. The label follows the window across panes until the window or DockWM closes. |
 | Reorder tabs | Drag a tab along its strip. Press Esc or release outside the strip to cancel. |
 | Move a whole stack | Hold Shift to reveal the six-dot grip on the left of the tab strip. Drag the grip to a pane or another display. Release the mouse button first. |
@@ -126,7 +126,7 @@ After a display change, DockWM waits for Windows to finish restoring positions. 
 
 Selection uses the pane boundaries across connected displays. A floating window over a pane is ignored. The selection click does not reach the app underneath. Releasing over another pane or switching apps cancels the selection.
 
-The taskbar button appears as soon as the meeting app brings DockWM to the foreground, before you choose a pane. It stays available during presentation and pause. Canceling the selection or stopping the presentation hides it. If no pane lights up, click the DockWM notification area icon and choose **Select pane on desktop** to start the same selection manually. This command requires at least one docked window. If your meeting app omits the standby window, select a pane first and then share **DockWM – Presentation**. The **Present a pane** submenu also lets you choose by name.
+The taskbar button appears as soon as the meeting app brings DockWM to the foreground, before you choose a pane. It stays available during presentation and pause. Canceling the selection or stopping the presentation hides it. Your meeting app must list the standby window and activate it to start pane selection.
 
 If there are no docked panes when you activate the presentation, **No docked panes available** appears in the center of the screen. Viewers see that message while you build your layout. Dock as many windows as you like, then click the presentation window or its taskbar button to check for panes again. Hover to highlight a pane and click to present it. DockWM never selects the first new pane automatically. Click **×** to return to standby. The same message appears if the last pane closes during capture.
 
@@ -134,9 +134,9 @@ To add another window during the presentation, hold **Shift** and drag its title
 
 Point directly at the original app. DockWM includes its pointer in the shared image. In the background, the shared window contains only the video at the source resolution.
 
-Disconnecting the source display pauses the presentation. After reconnecting, check the selected tab and press **Space** with the preview focused to resume. Switch tabs to change what the audience sees. To show a different pane, choose **Present a pane** again. Teams keeps sharing the same window.
+Disconnecting the source display pauses the presentation. After reconnecting, check the selected tab and press **Space** with the preview focused to resume. Switch tabs to change what the audience sees. To show a different pane, stop presenting in DockWM and select **DockWM – Presentation** again in your meeting app.
 
-The presentation follows a stack when you move it using the grip. Merging either stack involved in a presentation pauses capture. Check the active tab and select the combined pane from **Present a pane** to resume.
+The presentation follows a stack when you move it using the grip. Merging either stack involved in a presentation pauses capture. Check the active tab, then stop presenting in DockWM and share the presentation window again to select the combined pane.
 
 > [!IMPORTANT]
 > Every tab you activate in the selected pane becomes visible to the audience. Before opening sensitive content, press **Space** while the presentation window has focus to pause. Press **Space** again to resume.
