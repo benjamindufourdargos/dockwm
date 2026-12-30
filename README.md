@@ -4,7 +4,7 @@
 
 On an ultrawide monitor, you can also [present one pane in Teams](#present-one-pane-in-teams). Switch between a dashboard and a spreadsheet without asking everyone to read your entire desktop or restarting the share.
 
-![Blue previews show Terminal above Code, then beside it. Terminal docks beside Code and widens as Website shrinks. Dropping Analytics onto Website creates tabs. The presenter switches between them before and during sharing. The audience sees only the active window and the pointer moving over it.](docs/dockwm.gif)
+![Terminal docks beside Code. Analytics joins Website as a tab. The presenter shares the pane, switches to Website and adds Excel as a third tab. The audience sees the presenter point to 1,024 bookings in the spreadsheet, then return to the same figure in Analytics.](docs/dockwm.gif)
 
 *Illustrated demo with sample data. The final scene shows your desktop on the left and the audience’s view on the right.*
 
@@ -120,10 +120,12 @@ After a display change, DockWM waits for Windows to finish restoring positions. 
 
 ![An editor stays on the left of the desktop. The audience sees only the dashboard from the tabbed pane on the right.](docs/presentation.svg)
 
-1. Dock the apps you want to show as tabs in one pane.
+1. Dock the app you want to share. You can start with one window or a pane that already has tabs.
 2. Click the DockWM icon in the Windows notification area and choose **Present a pane**. Hover over a name to highlight the corresponding pane in translucent amber, then click to select it. Panes from all connected displays appear in one list.
 3. DockWM opens the presentation at the bottom edge of the screen with the controls hidden. It requests focus once so the window is recent when you open the sharing picker.
 4. In Teams, select **Share → Window → DockWM – Presentation**. The window is ready to share without any extra steps.
+
+To add another window during the presentation, hold **Shift** and drag its title bar to the center of the shared pane. The audience sees the new tab as soon as you drop it. You can switch between tabs without restarting the share.
 
 Point directly at the original app. DockWM includes its pointer in the shared image. In the background, the shared window contains only the video at the source resolution.
 
