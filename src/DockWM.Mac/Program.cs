@@ -15,14 +15,15 @@ internal sealed class Program : IWindows
     }
 
     private delegate void Tick(int down, int shift, int x, int y, Box screen);
+    private delegate void MouseUp(int shift, int x, int y);
     private delegate void TabAction(nint id, int index);
     private delegate void ChoosePane(nint id);
     [DllImport(Library)] private static extern void configureSharing(ChoosePane choose);
     [DllImport(Library)] private static extern void listPanes([In] nint[] ids, int count);
     [DllImport(Library)] private static extern void present(nint id, Box area);
     [DllImport(Library)] private static extern void testShare();
-    [DllImport(Library)] private static extern void runDock(Tick tick, TabAction action);
-    [DllImport(Library)] private static extern void checkBridge(Tick tick, TabAction action);
+    [DllImport(Library)] private static extern void runDock(Tick tick, TabAction action, MouseUp mouseUp, int diagnostics);
+    [DllImport(Library)] private static extern void checkBridge(Tick tick, TabAction action, MouseUp mouseUp);
     [DllImport(Library)] private static extern nint hit(int x, int y);
     [DllImport(Library)] private static extern int readFrame(nint id, out Box box);
     [DllImport(Library)] private static extern int place(nint id, Box box);
@@ -59,6 +60,7 @@ internal sealed class Program : IWindows
 
     private void Stack(nint id, int x, int y, int phase)
     {
+        if (phase == 0) desktop.VerifyDrop(Environment.TickCount64,true);
         if (phase == 0 && !desktop.BeginStack(id)) return;
         var target = desktop.MoveStack(new(x,y),phase == 3,phase == 2,presentation.Merging);
         preview(new(target ?? Rectangle.Empty));
@@ -98,15 +100,42 @@ internal sealed class Program : IWindows
     private Pane? shown;
     private long nextCheck = Environment.TickCount64;
 
-    private Program() => desktop = new(this);
+    private readonly MouseRelease release = new();
+    private readonly Action<string>? log;
+    private Program(bool diagnostics)
+    {
+        if (diagnostics) log = message => Console.Error.WriteLine($"{DateTime.Now:HH:mm:ss.fff} {message}");
+        desktop = new(this,log);
+    }
+
+    private void OnMouseUp(int shift, int x, int y)
+    {
+        if (pressed && drag != 0) release.Capture(shift != 0,new(x,y));
+    }
 
     private void Poll(int down, int shift, int x, int y, Box screen)
     {
         updates.Poll();
         if (desktop.DraggingStack) return;
         var cursor = new Point(x,y);
+        var now = Environment.TickCount64;
+        desktop.VerifyDrop(now,down != 0);
+        if (desktop.Settling) return;
+        if (pressed && drag != 0)
+        {
+            var up = release.Read(down != 0,shift != 0,cursor,now);
+            if (up is {} end)
+            {
+                down = 0;
+                shift = end.Shift ? 1 : 0;
+                cursor = end.Cursor;
+                if (dragged) log?.Invoke($"release window={drag} native={end.Native} shift={end.Shift} cursor={cursor}");
+            }
+            else if (down == 0) return;
+        }
         if (down != 0 && !pressed)
         {
+            release.Reset();
             origin = cursor;
             dragged = false;
             drag = hit(x,y);
@@ -122,6 +151,7 @@ internal sealed class Program : IWindows
         if (drag != 0 && dragged)
         {
             var frame = Frame(drag);
+            if (frame == null) log?.Invoke($"tracking lost window={drag} frame unavailable");
             var target = frame == null ? null :
                 desktop.Track(frame.Value, cursor, shift != 0, !pressed);
             preview(new(target ?? Rectangle.Empty));
@@ -129,6 +159,7 @@ internal sealed class Program : IWindows
         }
         if (!pressed) drag = 0;
 
+        if (desktop.Settling) return;
         if (!pressed && Environment.TickCount64 >= nextCheck)
         {
             nextCheck = Environment.TickCount64 + 750;
@@ -166,18 +197,20 @@ internal sealed class Program : IWindows
         }
         if (args is ["--check-bridge"])
         {
-            bool pointer = false, tab = false;
+            bool pointer = false, tab = false, released = false;
             checkBridge((down,shift,x,y,screen) => pointer = down == 1 && shift == 1 &&
                 x == -42 && y == 80 && screen.Rect == new Rectangle(-1200,25,1200,800),
-                (id,index) => tab = id == 3 && index == -1);
-            return pointer && tab ? 0 : 1;
+                (id,index) => tab = id == 3 && index == -1,
+                (shift,x,y) => released = shift == 1 && x == -42 && y == 80);
+            return pointer && tab && released ? 0 : 1;
         }
         if (args is ["--test-share"])
         {
             testShare();
             return 1;
         }
-        var app = new Program();
+        bool diagnostics = args is ["--diagnose-drops"];
+        var app = new Program(diagnostics);
         ChoosePane choose = app.Choose;
         configureSharing(choose);
         StackAction stack = app.Stack;
@@ -185,7 +218,7 @@ internal sealed class Program : IWindows
         runDock(app.Poll, (id,index) => {
             if (index == -2) app.listed = [];
             else app.desktop.Tab(id,index);
-        });
+        }, app.OnMouseUp, diagnostics ? 1 : 0);
         GC.KeepAlive(stack);
         GC.KeepAlive(choose);
         return 0;

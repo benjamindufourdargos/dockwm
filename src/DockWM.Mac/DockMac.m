@@ -7,10 +7,14 @@ typedef void (*TabAction)(NSInteger,int);
 static NSMutableDictionary<NSNumber *,id> *windows;
 static NSMutableDictionary<NSNumber *,NSString *> *labels;
 static NSInteger serial;
+static BOOL traceDrops;
 static NSPanel *overlay, *strip;
 static TabAction onTab;
 
-void checkBridge(Tick tick, TabAction action) {
+typedef void (*MouseUp)(int,int,int);
+
+void checkBridge(Tick tick, TabAction action, MouseUp mouseUp) {
+    mouseUp(1,-42,80);
     tick(1,1,-42,80,(Box){-1200,25,1200,800});
     action(3,-1);
 }
@@ -125,9 +129,11 @@ int place(NSInteger key, Box b) {
     CGSize s = CGSizeMake(b.w,b.h);
     AXValueRef pos = AXValueCreate(kAXValueTypeCGPoint,&p);
     AXValueRef size = AXValueCreate(kAXValueTypeCGSize,&s);
-    AXUIElementSetAttributeValue(e,kAXSizeAttribute,size);
-    AXUIElementSetAttributeValue(e,kAXPositionAttribute,pos);
-    AXUIElementSetAttributeValue(e,kAXSizeAttribute,size);
+    AXError first = AXUIElementSetAttributeValue(e,kAXSizeAttribute,size);
+    AXError move = AXUIElementSetAttributeValue(e,kAXPositionAttribute,pos);
+    AXError resize = AXUIElementSetAttributeValue(e,kAXSizeAttribute,size);
+    if (traceDrops && (first || move || resize))
+        fprintf(stderr,"AX window=%ld size=%d position=%d finalSize=%d\n",(long)key,first,move,resize);
     CFRelease(pos);
     CFRelease(size);
     Box actual;
@@ -283,7 +289,8 @@ void tabs(Box b, const NSInteger *keys, int count, NSInteger active) {
 #include "Presentation.inc"
 #include "ShareTest.inc"
 
-void runDock(Tick tick, TabAction action) {
+void runDock(Tick tick, TabAction action, MouseUp mouseUp, int diagnostics) {
+    traceDrops = diagnostics;
     @autoreleasepool {
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
@@ -311,6 +318,16 @@ void runDock(Tick tick, TabAction action) {
                 if (movingStack && !(event.modifierFlags & NSEventModifierFlagShift)) trackStack(3);
                 return event;
             }];
+        // Global monitors receive events delivered to other applications on the main thread.
+        __block double downSince = 0;
+        __block BOOL wasDown = NO;
+        id monitor = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseUp
+            handler:^(NSEvent *event) {
+                if (event.timestamp < downSince || !event.CGEvent) return;
+                CGPoint point = CGEventGetLocation(event.CGEvent);
+                mouseUp((event.modifierFlags & NSEventModifierFlagShift)!=0,
+                        floor(point.x),floor(point.y));
+            }];
         [NSTimer scheduledTimerWithTimeInterval:1.0/60 repeats:YES block:^(NSTimer *timer) {
             if (!AXIsProcessTrusted()) {
                 if (sharing.source) choosePane(0);
@@ -326,10 +343,14 @@ void runDock(Tick tick, TabAction action) {
                 work = (Box){NSMinX(r),top()-NSMaxY(r),NSWidth(r),NSHeight(r)};
                 break;
             }
-            tick((NSEvent.pressedMouseButtons & 1)!=0,
+            BOOL down = (NSEvent.pressedMouseButtons & 1)!=0;
+            if (down && !wasDown) downSince = [NSProcessInfo processInfo].systemUptime;
+            wasDown = down;
+            tick(down,
                  (NSEvent.modifierFlags & NSEventModifierFlagShift)!=0,
                  floor(p.x),floor(top()-p.y),work);
         }];
         [NSApp run];
+        if (monitor) [NSEvent removeMonitor:monitor];
     }
 }

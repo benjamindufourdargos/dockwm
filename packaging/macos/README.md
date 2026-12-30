@@ -19,6 +19,18 @@ Use separate windows in the same Space. Keep them out of full screen. Drag by th
 - Shift-drag D to the center of C. Hover at the pane's top edge to show the tabs. Click a tab to raise it. Drag a tab within the bar to reorder it. Release outside to cancel.
 - Drag D normally to detach. Try docking again and release Shift first. The preview should disappear and D should stay floating.
 
+### Troubleshoot a failed drop
+
+DockWM uses the mouse-up event to check Shift and the pointer position. If the event is unavailable, DockWM uses the first sample with the button up. A single-window drop waits for the app to settle, retries mismatched frames once after about 120 ms and tries to restore the previous frames if the placement still fails after about 350 ms.
+
+Quit DockWM first. Run this command in Terminal and reproduce the drop with a disposable TextEdit window.
+
+```bash
+/Applications/DockWM.app/Contents/MacOS/DockWM.Mac --diagnose-drops
+```
+
+Try both release orders. Releasing the mouse first with Shift held should commit the drop. Releasing Shift first should cancel it. Terminal shows the event source (`native=True` for mouse-up), Shift state, pointer and window coordinates, local window IDs, Accessibility write errors and the outcome. Review the output before sharing it. DockWM does not include window titles in these diagnostics. Quit and reopen normally to disable them.
+
 ## Displays and tabs
 
 Each connected display has an independent layout. On launch and when a new display appears, DockWM looks for existing splits and aligned windows. It can adjust matching frames to the work area. It keeps disconnected layouts in memory and tries to restore them if the same display returns. Closing a window or dragging it away removes it from its previous layout.

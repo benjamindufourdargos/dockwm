@@ -10,6 +10,7 @@ public class MacDesktopTests : IWindows
     readonly Dictionary<nint, Rectangle> frames = new();
     readonly Desktop desktop;
     nint raised;
+    int delayWrites, writes;
     static readonly Display Left = new("A","Left",Work,96);
     static readonly Display Right = new("B","Right",new(0,0,1200,800),192);
     public MacDesktopTests()
@@ -21,8 +22,10 @@ public class MacDesktopTests : IWindows
     Rectangle? IWindows.Frame(nint id) => frames[id];
     bool IWindows.Place(nint id, Rectangle frame)
     {
+        writes++;
+        if (writes <= delayWrites || frame.Width < 320) return false;
         frames[id] = frame;
-        return frame.Width >= 320;
+        return true;
     }
     void IWindows.Raise(nint id) => raised = id;
 
@@ -30,7 +33,9 @@ public class MacDesktopTests : IWindows
     {
         desktop.Begin(id, new(10,10,500,500));
         frames[id] = new(x,y,500,500);
-        desktop.Track(frames[id], new(x,y), true, true);
+        desktop.Track(frames[id], new(x,y), true, true, 0);
+        desktop.VerifyDrop(40);
+        desktop.VerifyDrop(350);
     }
 
     [Fact]
@@ -140,5 +145,99 @@ public class MacDesktopTests : IWindows
         desktop.Begin(2,new(0,0,500,500));
         Assert.Null(desktop.Track(new(150,0,500,500),new(300,400),true,false));
         Assert.Equal(Work,desktop.Docks[Left]!.Find(1)!.Area);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EventWinsOverLaterModifierAndPointerSamples(bool shift)
+    {
+        var release = new MouseRelease();
+        Assert.Null(release.Read(false,!shift,Point.Empty,100));
+        release.Capture(shift,new(-950,50));
+        Assert.Equal(new Release(shift,new(-950,50),true),release.Read(false,!shift,Point.Empty,116));
+        Assert.Null(release.Read(true,true,Point.Empty,130));
+    }
+
+    [Fact]
+    public void MissingEventUsesFirstButtonUpSampleOnly()
+    {
+        var release = new MouseRelease();
+        Assert.Null(release.Read(false,false,new(-800,100),0));
+        Assert.Null(release.Read(false,true,Point.Empty,16));
+        Assert.Equal(new Release(false,new(-800,100),false),release.Read(false,true,Point.Empty,32));
+    }
+
+    private void StartDelayedDrop()
+    {
+        desktop.Begin(1,new(10,10,500,500));
+        frames[1] = new(-900,200,500,500);
+        desktop.Track(frames[1],new(-600,400),true,true,0);
+        Assert.True(desktop.Settling);
+        Assert.Null(desktop.Docks[Left]);
+    }
+
+    [Fact]
+    public void LateFrameCommitsWithoutRewritingOrRaisingEarly()
+    {
+        delayWrites = 1;
+        StartDelayedDrop();
+        desktop.VerifyDrop(40);
+        Assert.Equal(0,raised);
+        frames[1] = Work with { X = Work.X + 1 };
+        desktop.VerifyDrop(80);
+        Assert.Equal(1,writes);
+        Assert.Equal(1,raised);
+        Assert.True(desktop.Docks.Contains(1));
+    }
+
+    [Fact]
+    public void NativeMoveOverridingInitialPlacementGetsOneRetry()
+    {
+        StartDelayedDrop();
+        frames[1] = new(-900,200,500,500);
+        desktop.VerifyDrop(120);
+        Assert.Equal(2,writes);
+        Assert.True(desktop.Settling);
+        desktop.VerifyDrop(160);
+        Assert.Equal(Work,frames[1]);
+        Assert.Equal(1,raised);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RefusedDropStopsOnTimeoutOrNextGesture(bool interrupted)
+    {
+        delayWrites = 10;
+        StartDelayedDrop();
+        desktop.VerifyDrop(120);
+        desktop.VerifyDrop(210);
+        Assert.Equal(2,writes);
+        desktop.VerifyDrop(interrupted ? 240 : 350,interrupted);
+        Assert.False(desktop.Settling);
+        Assert.Equal(3,writes);
+        Assert.False(desktop.Docks.Contains(1));
+        Assert.Equal(0,raised);
+    }
+
+    [Fact]
+    public void DiagnosticExplainsRetryAndRollbackOfBothWindows()
+    {
+        var trace = new List<string>();
+        var app = new Desktop(this,trace.Add);
+        app.Displays([Left],() => []);
+        Drop(1,-1190);
+        app.Docks.Set(Left,desktop.Docks[Left]);
+        var original = frames[1];
+        frames[2] = new(-1180,200,500,500);
+        app.Begin(2,new(10,10,500,500));
+        app.Track(frames[2],new(-1190,400),true,true,0);
+        app.VerifyDrop(120);
+        app.VerifyDrop(350);
+        Assert.Equal(original,frames[1]);
+        Assert.False(app.Docks.Contains(2));
+        Assert.Contains(trace,s => s.Contains("retry=True"));
+        Assert.Contains(trace,s => s.Contains("rollback"));
     }
 }

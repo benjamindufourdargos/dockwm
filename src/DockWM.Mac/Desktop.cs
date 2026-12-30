@@ -10,7 +10,7 @@ internal interface IWindows
     void Raise(nint id);
 }
 
-internal sealed class Desktop(IWindows windows)
+internal sealed class Desktop(IWindows windows, Action<string>? log = null)
 {
     internal MonitorDocks Docks { get; } = new();
     private PaneMove? stack;
@@ -63,6 +63,13 @@ internal sealed class Desktop(IWindows windows)
         windows.Raise(move.Stack.Active);
         return null;
     }
+    private PendingDrop? pending;
+    internal bool Settling => pending != null;
+    internal void VerifyDrop(long now, bool interrupted = false)
+    {
+        if (pending?.Finish(Docks,now,interrupted) == true) pending = null;
+    }
+
     private nint source;
     private Rectangle initial;
     private bool moving, resizing;
@@ -74,7 +81,7 @@ internal sealed class Desktop(IWindows windows)
         moving = resizing = false;
     }
 
-    internal Rectangle? Track(Rectangle frame, Point cursor, bool shift, bool released)
+    internal Rectangle? Track(Rectangle frame, Point cursor, bool shift, bool released, long? now = null)
     {
         if (source == 0) return null;
         if (!moving && !resizing)
@@ -96,11 +103,12 @@ internal sealed class Desktop(IWindows windows)
             ? ScreenDock.Plan(Docks[screen], screen.Work, source, cursor)
             : null;
         if (!released) return plan?.Find(source)?.Area;
-        if (plan != null && Apply(plan))
+        if (plan != null)
         {
-            Docks.Set(screen!,plan);
-            windows.Raise(source);
+            var drop = new PendingDrop(windows,screen!,plan,source,now ?? Environment.TickCount64,log);
+            if (drop.Start()) pending = drop;
         }
+        else if (moving) log?.Invoke($"no drop shift={shift} screen={screen?.Id} cursor={cursor}");
         source = 0;
         return null;
     }
