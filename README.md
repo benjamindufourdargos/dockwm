@@ -4,7 +4,7 @@
 
 On an ultrawide monitor, you can also [present one pane in Teams](#present-one-pane-in-teams). Switch between a dashboard and a spreadsheet without asking everyone to read your entire desktop or restarting the share.
 
-![Terminal docks beside Code. Analytics joins Website as a tab. The presenter shares the pane, switches to Website and adds Excel as a third tab. The audience sees the presenter point to 1,024 bookings in the spreadsheet, then return to the same figure in Analytics.](docs/dockwm.gif)
+![Terminal docks beside Code and Analytics joins Website as a tab. In Teams, the presenter chooses Share → Window → DockWM – Presentation. The amber highlight follows the pointer from Terminal to Analytics. The presenter clicks the highlighted pane, switches to Website, adds Excel and returns to Analytics without restarting the share.](docs/dockwm.gif)
 
 *Illustrated demo with sample data. The final scene shows your desktop on the left and the audience’s view on the right.*
 
