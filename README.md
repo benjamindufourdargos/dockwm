@@ -10,6 +10,10 @@ On an ultrawide monitor, you can also [present one pane in Teams](#present-one-p
 
 [Install](#install-on-windows-x64) · [Try it](#try-it) · [Mouse controls](#mouse-controls) · [Presentation mode](#present-one-pane-in-teams) · [Run at sign-in](#run-at-sign-in) · [Development](#development) · [MIT license](LICENSE)
 
+## macOS preview
+
+The [experimental Mac port](packaging/macos/README.md) shares the layout engine with Windows. Build it on a Mac with the .NET 10 SDK and Apple command line tools. It targets macOS 14 or later and requires Accessibility access. [Presenting a pane on Mac](packaging/macos/README.md#present-a-pane) also requires Screen Recording permission. Native Mac gestures, capture and Teams compatibility still need validation. The installer, demo and detailed controls below apply to Windows.
+
 ## Install on Windows x64
 
 [**Download DockWM for Windows x64**](https://github.com/benjamindufourdargos/dockwm/releases/latest/download/DockWM-Setup-x64.msi) · [SHA-256](https://github.com/benjamindufourdargos/dockwm/releases/latest/download/DockWM-Setup-x64.msi.sha256)
@@ -127,14 +131,14 @@ After a display change, DockWM waits for Windows to finish restoring positions. 
 
 Point directly at the original app. DockWM includes its pointer in the shared image. In the background, the shared window contains only the video at the source resolution.
 
-Disconnecting the source display pauses the presentation. After reconnecting, check the selected tab and press **Space** with the preview focused to resume. Switch tabs to change what the audience sees. To show a different pane, choose **Present a pane** again. Teams keeps sharing the same window.
+Disconnecting the source display pauses the presentation. After reconnecting, check the active tab and select the pane again from **Present a pane** to resume. Switch tabs to change what the audience sees. To show a different pane, choose **Present a pane** again. Teams keeps sharing the same window.
 
 The presentation follows a stack when you move it using the grip. Merging either stack involved in a presentation pauses capture. Check the active tab and select the combined pane from **Present a pane** to resume.
 
 > [!IMPORTANT]
-> Every tab you activate in the selected pane becomes visible to the audience. Before opening sensitive content, press **Space** while the presentation window has focus to pause. Press **Space** again to resume.
+> Every tab you activate in the selected pane becomes visible to the audience. Close **DockWM – Presentation** before opening sensitive content.
 
-Click **DockWM – Presentation** on the Windows taskbar to inspect the preview. Hover over the preview to show its controls over the image. Viewers can see the controls until half a second after the pointer leaves. Switching apps leaves the preview in place. Click **Minimize** to send it behind your apps at the bottom edge while keeping the full image available to Teams. Stop sharing in Teams, then choose **Stop presenting** in the DockWM tray menu or click **×** on the preview. The menu command stays available while the presentation is paused or in the background.
+Click **DockWM – Presentation** on the Windows taskbar to inspect the preview. Hover over the preview to show its controls over the image. Viewers can see the controls until half a second after the pointer leaves. Switching apps leaves the preview in place. Click **Minimize** to send it behind your apps at the bottom edge while keeping the full image available to Teams. To end the presentation, click **×** on the preview or choose **Stop presenting** in the DockWM tray menu. Check that sharing has stopped in Teams.
 
 DockWM uses Windows Graphics Capture to mirror the active window locally. It does not record or transmit the frames. Other floating windows, separate dialogs and audio are outside the DockWM capture. Protected content may appear black.
 

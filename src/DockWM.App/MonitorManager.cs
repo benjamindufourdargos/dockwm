@@ -143,7 +143,7 @@ internal sealed partial class Program
     {
         if(presenter is not {Paused:false} output)return;
         if(!screens.Any(s=>docks[s]?.Leaves.Any(p=>p.Id==output.PanelId)==true))
-            output.TogglePause();
+            output.Pause();
     }
 
     nint DisplayMessage(nint hwnd,int message,nint param,nint data,ref bool handled)

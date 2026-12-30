@@ -4,6 +4,10 @@ DockWM has no accounts, analytics or crash reporting service. The maintainer and
 
 ## Window management and presentation
 
+The macOS preview uses Accessibility access to identify, move, resize and raise standard windows. It checks the pointer, mouse button and Shift state and reads window positions, app names and tab titles locally. It keeps the layout in memory. The Mac preview has no update service.
+
+When presenting on macOS, DockWM uses ScreenCaptureKit to list available windows and match the active tab by process, title and frame. It requests video of that window alone, including its cursor, without audio. It displays the frames locally without saving or transmitting them. The optional local capture test uses dedicated sample windows. Sharing the output through a meeting service sends its contents to that service.
+
 DockWM uses Windows events, window handles, app names, titles and positions locally to arrange windows and display tabs. DockWM uses local display identifiers to match reconnected monitors. Layouts are kept in memory and disappear when you quit. DockWM reads the automatic detection preference if an earlier version saved it in your Windows user registry.
 
 When you start a presentation, Windows Graphics Capture mirrors the active window of the chosen pane into a local window. DockWM does not record or upload those frames. If you share that window in Teams or another meeting app, the meeting service handles the transmission under its own privacy policy. Switching tabs can reveal the next window to participants.

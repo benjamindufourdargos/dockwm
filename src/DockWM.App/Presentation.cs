@@ -84,6 +84,9 @@ internal sealed partial class Program
         }
         if(!await WaitFor(a,2))return 81;
         await Task.Delay(250);
+        // A window manager can resize the sample after the first frame arrives.
+        for(int i=0;i<30 && (!output.IsNativeSize() || output.VideoSize!=Frame(a).Size);i++)
+            await Task.Delay(100);
         Console.WriteLine($"Presentation {ClientSize(handle)} source {Frame(a).Size}");
         if(!output.IsNativeSize() || output.VideoSize!=Frame(a).Size)return 96;
         if(!output.CapturesCursor)return 97;
@@ -195,12 +198,18 @@ internal sealed partial class Program
         await Task.Delay(250);
         if(output.Behind || Bounds(handle).Location!=restored.Location || GetForegroundWindow()==handle)return 103;
         Console.WriteLine("Restored preview stays in place after focus changes OK");
+        output.RaiseEvent(new System.Windows.Input.KeyEventArgs(
+            System.Windows.Input.Keyboard.PrimaryDevice,HwndSource.FromHwnd(handle)!,
+            Environment.TickCount,System.Windows.Input.Key.Space)
+            { RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+        if(output.Paused || output.Displayed!=b)return 117;
+        Console.WriteLine("Space leaves the presentation running OK");
         PauseMissingDisplay(docks.Screens);
         if(output.Paused)return 111;
         PauseMissingDisplay(docks.Screens.Where(s=>s!=screen).ToArray());
         if(!output.Paused || output.Displayed!=0)return 83;
         Console.WriteLine("Missing source display pauses capture OK");
-        output.TogglePause();
+        PresentationItems()[0].Children!.Single(item=>item.Checked).Run!();
         if(!await WaitFor(b,2))return 84;
         docks.Set(screen,null);
         await Task.Delay(400);
@@ -301,7 +310,6 @@ internal sealed class Presentation : Window
             UpdateCaption(GetAncestor(WindowFromPoint(cursor),2)==Handle,Environment.TickCount64);
         };
         Closed+=(_,_)=>{closed=true;hover.Stop();timer.Stop();Clear("");};
-        PreviewKeyDown+=(_,e)=>{if(e.Key==System.Windows.Input.Key.Space && !e.IsRepeat)TogglePause();};
     }
 
     public bool Behind {get; private set;}
@@ -439,12 +447,12 @@ internal sealed class Presentation : Window
         timer.Start();
     }
 
-    public void TogglePause()
+    public void Pause()
     {
-        if(Paused){Follow(PanelId);return;}
+        if(Paused)return;
         Paused=true;
         timer.Stop();
-        Clear("Presentation paused");
+        Clear("Presentation paused. Choose Present a pane to resume.");
     }
 
     void Clear(string text)

@@ -117,7 +117,7 @@ internal sealed partial class Program
         }
         var moved=destination.Find(h)!;
         if(moved.Id!=drag.Stack.Id && presenter is {Paused:false} output &&
-            (output.PanelId==drag.Stack.Id || output.PanelId==moved.Id))output.TogglePause();
+            (output.PanelId==drag.Stack.Id || output.PanelId==moved.Id))output.Pause();
         if(drag.Source!=plan.Target)docks.Set(drag.Source,drag.Remaining);
         docks.Set(plan.Target,destination);
         SelectTab(moved.Active,true);
