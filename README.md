@@ -4,7 +4,7 @@
 
 On an ultrawide monitor, you can also [present one pane in Teams](#present-one-pane-in-teams). Switch between a dashboard and a spreadsheet without asking everyone to read your entire desktop or restarting the share.
 
-![DockWM splits the desktop into three panes for code, a terminal and a website. An analytics dashboard joins the website as a tab. As the terminal widens, the tabbed pane shrinks. The audience sees only the active tab as the presenter switches between them.](docs/dockwm.gif)
+![Dragging Analytics along the edges of Website previews horizontal and vertical splits in blue. Dropping it in the center creates tabs. As the terminal widens, the tabbed pane shrinks. The audience sees only the active window and the pointer moving over its contents.](docs/dockwm.gif)
 
 *Illustrated demo with sample data. The final scene shows your desktop on the left and the audience’s view on the right.*
 
