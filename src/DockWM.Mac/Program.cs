@@ -35,6 +35,7 @@ internal sealed class Program : IWindows
     public bool Place(nint id, Rectangle frame) => place(id, new(frame)) == 1;
     public void Raise(nint id) => raiseWindow(id);
 
+    private readonly Updates updates = new();
     private readonly Desktop desktop;
     private readonly Presentation presentation = new();
     private PanelNode[] listed = [];
@@ -95,12 +96,13 @@ internal sealed class Program : IWindows
     private Point origin;
     private bool dragged;
     private Pane? shown;
-    private long nextCheck;
+    private long nextCheck = Environment.TickCount64;
 
     private Program() => desktop = new(this);
 
     private void Poll(int down, int shift, int x, int y, Box screen)
     {
+        updates.Poll();
         if (desktop.DraggingStack) return;
         var cursor = new Point(x,y);
         if (down != 0 && !pressed)

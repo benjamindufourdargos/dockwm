@@ -15,7 +15,7 @@ mkdir -p "$bin"
 dotnet publish src/DockWM.Mac -c Release -r "osx-$arch" --self-contained true \
   -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$bin"
 xcrun clang -dynamiclib -fobjc-arc -fblocks -mmacosx-version-min=14.0 \
-  -framework Cocoa -framework ApplicationServices -framework ScreenCaptureKit \
+  -framework Cocoa -framework ApplicationServices -framework ScreenCaptureKit -framework ServiceManagement \
   -framework AVFoundation -framework CoreMedia -framework QuartzCore src/DockWM.Mac/DockMac.m \
   -o "$bin/libDockMac.dylib"
 cp packaging/macos/Info.plist "$app/Contents/"

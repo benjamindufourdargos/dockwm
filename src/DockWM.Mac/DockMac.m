@@ -175,6 +175,7 @@ static void trackStack(int phase) {
     if (!(NSEvent.modifierFlags & NSEventModifierFlagShift)) phase = 3;
     if (phase >= 2) movingStack = NO;
     onStack(stackKey,floor(p.x),floor(top()-p.y),phase);
+    if (!movingStack) stackKey = 0;
 }
 
 @interface StackGrip : NSButton
@@ -182,13 +183,16 @@ static void trackStack(int phase) {
 @implementation StackGrip
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (void)mouseDown:(NSEvent *)event {
-    if (!(event.modifierFlags & NSEventModifierFlagShift)) return;
-    stackKey = self.tag;
-    movingStack = YES;
-    trackStack(0);
+    stackKey = (event.modifierFlags & NSEventModifierFlagShift) ? self.tag : 0;
 }
-- (void)mouseDragged:(NSEvent *)event { trackStack(1); }
-- (void)mouseUp:(NSEvent *)event { trackStack(2); }
+- (void)mouseDragged:(NSEvent *)event {
+    if (!stackKey) return;
+    if (!movingStack) {
+        movingStack = YES;
+        trackStack(0);
+    } else trackStack(1);
+}
+- (void)mouseUp:(NSEvent *)event { trackStack(2); stackKey = 0; }
 @end
 
 @interface DockTab : NSButton
@@ -271,6 +275,7 @@ void tabs(Box b, const NSInteger *keys, int count, NSInteger active) {
     [strip orderFrontRegardless];
 }
 
+#include "Updates.inc"
 #include "Presentation.inc"
 #include "ShareTest.inc"
 
@@ -289,6 +294,7 @@ void runDock(Tick tick, TabAction action) {
         item.button.title = @"DockWM";
         item.menu = [[NSMenu alloc] initWithTitle:@"DockWM"];
         installSharing(item.menu);
+        installSettings(item.menu);
         [item.menu addItemWithTitle:@"Quit DockWM" action:@selector(terminate:) keyEquivalent:@"q"];
         AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{
             (__bridge NSString *)kAXTrustedCheckOptionPrompt:@YES });

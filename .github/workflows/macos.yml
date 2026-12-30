@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-latest
+          - runner: macos-15
             arch: arm64
           - runner: macos-15-intel
             arch: x64
@@ -28,7 +28,6 @@ jobs:
       - run: bash packaging/macos/build.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: DockWM-macOS-${{ matrix.arch }}
           path: artifacts/osx-${{ matrix.arch }}/DockWM-macOS-${{ matrix.arch }}.zip
-          compression-level: 0
+          archive: false
           if-no-files-found: error
