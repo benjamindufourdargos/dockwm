@@ -9,15 +9,7 @@ permissions:
   contents: read
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-26
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x64
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -25,9 +17,29 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet test tests/DockWM.Core.Tests -c Release
-      - run: bash packaging/macos/build.sh
+      - run: bash packaging/macos/build.sh x64
+      - run: bash packaging/macos/build.sh arm64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: artifacts/osx-${{ matrix.arch }}/DockWM-macOS-${{ matrix.arch }}.zip
+          path: artifacts/osx-x64/DockWM-macOS-x64.zip
           archive: false
           if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: artifacts/osx-arm64/DockWM-macOS-arm64.zip
+          archive: false
+          if-no-files-found: error
+
+  verify-arm64:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: DockWM-macOS-arm64.zip
+          skip-decompress: true
+      - run: |
+          ditto -x -k DockWM-macOS-arm64.zip unpacked
+          codesign --verify --strict unpacked/DockWM.app
+          unpacked/DockWM.app/Contents/MacOS/DockWM.Mac --check-bridge

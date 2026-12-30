@@ -64,7 +64,7 @@ dotnet test tests/DockWM.Core.Tests -c Release
 bash packaging/macos/build.sh
 ```
 
-The script selects the current shell architecture, signs the bundle locally, checks the native bridge, creates the ZIP and repeats the checks after extraction. Output is under `artifacts/osx-<architecture>/`.
+The script defaults to the current shell architecture. Pass `arm64` or `x64` to cross-compile. It checks signatures and architectures before and after ZIP extraction and runs the native bridge on matching hardware. Output is under `artifacts/osx-<architecture>/`. GitHub Actions creates both ZIPs on one Intel Mac. A separate Apple silicon job runs the ARM64 executable directly from the extracted archive.
 
 ## Limitations
 

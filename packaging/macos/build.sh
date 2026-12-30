@@ -2,10 +2,27 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 case "$(uname -m)" in
-  arm64) arch=arm64 ;;
-  x86_64) arch=x64 ;;
+  arm64) host=arm64 ;;
+  x86_64) host=x64 ;;
   *) echo "Unsupported Mac architecture" >&2; exit 1 ;;
 esac
+arch=${1:-$host}
+case "$arch" in
+  arm64) cpu=arm64 ;;
+  x64) cpu=x86_64 ;;
+  *) echo "Use arm64 or x64" >&2; exit 1 ;;
+esac
+verify_app() {
+  local bundle="$1"
+  codesign --verify --strict "$bundle"
+  xcrun lipo -verify_arch "$cpu" "$bundle/Contents/MacOS/DockWM.Mac"
+  xcrun lipo -verify_arch "$cpu" "$bundle/Contents/MacOS/libDockMac.dylib"
+  if [[ "$arch" == "$host" ]]; then
+    "$bundle/Contents/MacOS/DockWM.Mac" --check-bridge
+  else
+    echo "Cross-build for $arch. Native bridge execution requires a matching Mac."
+  fi
+}
 out="artifacts/osx-$arch"
 mkdir -p "$out"
 stage=$(mktemp -d "$out/build.XXXXXX")
@@ -14,7 +31,7 @@ bin="$app/Contents/MacOS"
 mkdir -p "$bin"
 dotnet publish src/DockWM.Mac -c Release -r "osx-$arch" --self-contained true \
   -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o "$bin"
-xcrun clang -dynamiclib -fobjc-arc -fblocks -mmacosx-version-min=14.0 \
+xcrun clang -arch "$cpu" -dynamiclib -fobjc-arc -fblocks -mmacosx-version-min=14.0 \
   -framework Cocoa -framework ApplicationServices -framework ScreenCaptureKit -framework ServiceManagement \
   -framework AVFoundation -framework CoreMedia -framework QuartzCore src/DockWM.Mac/DockMac.m \
   -o "$bin/libDockMac.dylib"
@@ -26,11 +43,9 @@ for library in "$bin"/*.dylib; do
   codesign --force --sign - "$library"
 done
 codesign --force --sign - "$app"
-codesign --verify --strict "$app"
-"$bin/DockWM.Mac" --check-bridge
+verify_app "$app"
 archive="$out/DockWM-macOS-$arch.zip"
 ditto -c -k --keepParent "$app" "$archive"
 ditto -x -k "$archive" "$stage/check"
-codesign --verify "$stage/check/DockWM.app"
-"$stage/check/DockWM.app/Contents/MacOS/DockWM.Mac" --check-bridge
+verify_app "$stage/check/DockWM.app"
 echo "Built $app and $archive"
