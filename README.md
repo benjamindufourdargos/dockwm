@@ -12,7 +12,7 @@ On an ultrawide monitor, you can also [present one pane in Teams](#present-one-p
 
 ## macOS preview
 
-[Download for Apple silicon](https://github.com/benjamindufourdargos/dockwm/releases/download/v0.1.9/DockWM-macOS-arm64.zip) · [Download for Intel](https://github.com/benjamindufourdargos/dockwm/releases/download/v0.1.9/DockWM-macOS-x64.zip)
+Experimental Apple silicon and Intel ZIPs are available separately from successful [macOS preview builds](https://github.com/benjamindufourdargos/dockwm/actions/workflows/macos.yml).
 
 The [Mac preview](packaging/macos/README.md) targets macOS 14 or later. The app includes .NET and requires Accessibility access. [Presenting a pane on Mac](packaging/macos/README.md#present-a-pane) also requires Screen Recording permission. Builds are not notarized. Native interactions and Teams compatibility still need validation. The installer, demo and detailed controls below apply to Windows.
 
