@@ -92,6 +92,7 @@ DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab 
 | Identify a window | Tabs prefer your custom label, then the Windows app catalog name matched by app ID or an unambiguous direct shortcut. Fallbacks are the file description, product name and process name, in that order. Hover over a tab to see the current window title. |
 | Rename a tab | Double-click a tab to edit its current window title or your previous label. Press Enter to save, Esc to cancel, or clear the field and press Enter to restore the app name. The label follows the window across panes until the window or DockWM closes. |
 | Reorder tabs | Drag a tab along its strip. Press Esc or release outside the strip to cancel. |
+| Close a window | Closing a window or hiding it to the system tray removes its tab. When the last tab leaves, the neighboring pane expands. Minimizing a window keeps its tab. |
 | Move a whole stack | Hold Shift to reveal the six-dot grip on the left of the tab strip. Drag the grip to a pane or another display. Release the mouse button first. |
 | Merge stacks | Drop the grip in the center of another pane. The incoming tabs follow the existing tabs in their original order. The incoming selection stays active. |
 | Detach a window | Drag its native title bar without Shift. |
@@ -175,7 +176,7 @@ To disable automatic startup, press **Win + R**, enter `shell:startup`, and remo
 
 ## Development
 
-[DockWM.Core](src/DockWM.Core/) runs the same [desktop engine](src/DockWM.Core/Desktop.cs) on Windows and macOS. It handles docking, placement verification, resizing, display recovery, stack moves, tab interactions and presentation tracking. Both applications use the same release metadata and download verification rules. Each platform implements [IWindows](src/DockWM.Core/IWindows.cs) for native window operations. [DockWM.Win](src/DockWM.Win/) handles Win32 window events, WPF overlays and presentation capture. [DockWM.Mac](src/DockWM.Mac/) handles native macOS window controls and capture.
+[DockWM.Core](src/DockWM.Core/) runs the same [desktop engine](src/DockWM.Core/Desktop.cs) on Windows and macOS. It handles docking, placement verification, resizing, display recovery, stack moves, tab interactions and presentation tracking. Both applications use the same release metadata and download verification rules. Each platform implements [IWindowSystem](src/DockWM.Core/IWindowSystem.cs) for native window operations. [DockWM.Win](src/DockWM.Win/) handles Win32 window events, WPF overlays and presentation capture. [DockWM.Mac](src/DockWM.Mac/) handles native macOS window controls and capture.
 
 On Windows, run the following from the repository root with the .NET 10 SDK.
 
@@ -190,7 +191,7 @@ The solution groups the xUnit projects under [tests](tests/). The default comman
 | --- | --- |
 | [DockWM.Core.Tests](tests/DockWM.Core.Tests/) | Desktop gestures, placement retries, layout, tab order, pane selection, presentation and release verification |
 | [DockWM.Win.Tests](tests/DockWM.Win.Tests/) | Windows installer arguments and launch behavior, plus interactive docking and capture |
-| [DockWM.Mac.Tests](tests/DockWM.Mac.Tests/) | Mac mouse events and package selection, native callbacks on macOS and interactive capture |
+| [DockWM.Mac.Tests](tests/DockWM.Mac.Tests/) | Simulated placement and package selection, native callbacks and packaged library checks on macOS, and interactive capture |
 
 To run the shared tests alone on any platform, use `dotnet test tests/DockWM.Core.Tests`. See [macOS development](packaging/macos/README.md#local-capture-check) for the Mac commands.
 

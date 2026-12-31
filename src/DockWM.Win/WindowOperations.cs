@@ -4,8 +4,10 @@ using static DockWM.Win.Native;
 
 namespace DockWM.Win;
 
-internal sealed class WindowOperations : IWindows
+internal sealed class WindowOperations(Func<HashSet<nint>?> samples) : IWindowSystem
 {
+    public IEnumerable<(nint Handle, Rectangle Frame)> Scan() => Candidates(samples());
+    public void Restore(nint id) => ShowWindow(id,9);
     public Rectangle? Frame(nint id) => IsWindow(id) ? Native.Frame(id) : null;
     public int ScreenUnits(Display screen, int logical) => logical*(int)screen.Dpi/96;
     public bool Maximized(nint id) => IsZoomed(id);
@@ -14,7 +16,6 @@ internal sealed class WindowOperations : IWindows
 
     public void Raise(nint id)
     {
-        if (IsIconic(id)) ShowWindow(id,9);
         SetWindowPos(id,0,0,0,0,0,0x213);
         SetForegroundWindow(id);
     }

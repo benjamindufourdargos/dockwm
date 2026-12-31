@@ -11,6 +11,15 @@ public sealed class PresentationSession
     public void Start(Guid pane) => PanelId = pane;
     public void Stop() => PanelId = null;
 
+    // Check the new display list before the OS can move the source to another screen.
+    public bool StopIfDisplayMissing(MonitorDocks docks, IEnumerable<Display> screens)
+    {
+        if (PanelId == null || screens.Any(s => docks[s]?.Leaves.Any(p => p.Id == PanelId) == true))
+            return false;
+        Stop();
+        return true;
+    }
+
     public void Choose(PanelNode? root, nint window) =>
         PanelId = window == 0 ? null : root?.Find(window)?.Id;
 

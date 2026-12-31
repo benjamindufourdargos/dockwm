@@ -52,6 +52,10 @@ internal sealed class Presentation : Window
 {
     readonly PresentationSession session = new();
     nint SourceHandle => session.Resolve(docks.Active).Window;
+    internal void StopIfDisplayMissing(Display[] screens)
+    {
+        if(session.StopIfDisplayMissing(docks,screens))Stop();
+    }
     internal void Merging(Guid from, Guid into)
     {
         if(Idle)return;

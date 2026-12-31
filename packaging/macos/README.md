@@ -21,7 +21,7 @@ Use separate windows in the same Space. Keep them out of full screen. Drag by th
 
 ### Troubleshoot a failed drop
 
-DockWM uses the mouse-up event to check Shift and the pointer position. If the event is unavailable, DockWM uses the first sample with the button up. A single-window drop waits for the app to settle, retries mismatched frames once after about 120 ms and tries to restore the previous frames if the placement still fails after about 350 ms.
+DockWM uses the mouse-up event to check Shift and the pointer position. If the event is unavailable, DockWM uses the first sample with the button up. For a single-window drop, DockWM checks that the frame stays in place for about 80 ms after the first matching sample. It retries mismatched frames once after about 120 ms. At about 350 ms it accepts a matching frame or tries to restore the previous frames. Starting a new gesture ends the check early.
 
 Quit DockWM first. Run this command in Terminal and reproduce the drop with a disposable TextEdit window.
 
@@ -79,7 +79,7 @@ dotnet test tests/DockWM.Mac.Tests -c Release
 bash packaging/macos/build.sh
 ```
 
-The script defaults to the current shell architecture. Pass `arm64` or `x64` to cross-compile. It checks signatures and architectures before and after ZIP extraction and checks native callbacks and loads the packaged library on matching hardware. Output is under `artifacts/osx-<architecture>/`. GitHub Actions creates both ZIPs on one Intel Mac. A separate Apple silicon job checks the ARM64 library from the extracted archive.
+The script defaults to the current shell architecture. Pass `arm64` or `x64` to cross-compile. It checks signatures and architectures before and after ZIP extraction. Output is under `artifacts/osx-<architecture>/`. GitHub Actions creates both ZIPs on one Intel Mac. Both Intel and Apple silicon jobs run simulated placement tests, check native callbacks and exported functions, and exercise the packaged library with an invalid window ID. These checks do not move real windows or require Accessibility permission.
 
 ## Limitations
 

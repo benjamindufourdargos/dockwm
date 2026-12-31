@@ -2,7 +2,7 @@ using System.Drawing;
 
 namespace DockWM.Core;
 
-public sealed partial class Desktop(IWindows windows, Action<string>? log = null)
+public sealed partial class Desktop(IWindowSystem windows, Action<string>? log = null)
 {
     public MonitorDocks Docks { get; } = new();
     public PaneMove? Stack { get; private set; }
@@ -122,6 +122,7 @@ public sealed partial class Desktop(IWindows windows, Action<string>? log = null
 
     public bool Forget(nint id)
     {
+        hidden.Remove(id);
         opening.Remove(id);
         if (!Docks.Contains(id)) return false;
         var next = Docks.Remove(id);
@@ -144,16 +145,33 @@ public sealed partial class Desktop(IWindows windows, Action<string>? log = null
         if (!ReferenceEquals(root,next)) Docks.Replace(root,next);
     }
 
-    public void SelectTab(nint id, bool raise)
+    // The return value tells the UI whether to synchronize its tab strip.
+    public bool FocusChanged(nint id, nint moving)
     {
-        if (Docks.Group(id) is not {} root) return;
-        if (root.Find(id)!.Active != id) Docks.Replace(root,root.Select(id));
+        if (Settling || DraggingStack || Docks.Group(id)?.Find(id) is not {} pane) return false;
+        if (pane.HasTabs) return SelectTab(id,false);
+        if (id != moving && !windows.Minimized(id) && !windows.Maximized(id) &&
+            windows.Frame(id) is {} frame && !WindowFit.Close(frame,pane.Content))
+            windows.Place(id,pane.Content);
+        return false;
+    }
+
+    public bool SelectTab(nint id, bool raise)
+    {
+        var root = Docks.Group(id);
+        if (root?.Find(id) is not {} pane || !windows.Available(id)) return false;
+        if (windows.Minimized(id)) windows.Restore(id);
+        if (!windows.Maximized(id) && windows.Frame(id) is {} frame && frame != pane.Content)
+            windows.Place(id,pane.Content);
+        if (pane.Active != id) Docks.Replace(root,root.Select(id));
         if (raise) windows.Raise(id);
+        return true;
     }
 
     public bool BeginStack(nint id)
     {
-        if (Settling || DraggingStack || PaneMove.Begin(Docks,id) is not {} move) return false;
+        if (Settling) VerifyDrop(Environment.TickCount64,true);
+        if (DraggingStack || PaneMove.Begin(Docks,id) is not {} move) return false;
         Stack = move;
         if (Apply(move.Remaining)) return true;
         Stack = null;
@@ -182,6 +200,7 @@ public sealed partial class Desktop(IWindows windows, Action<string>? log = null
         if (move.Stack.Id != target.Id) merging(move.Stack.Id,target.Id);
         if (drop.Target != move.Source) Docks.Set(move.Source,move.Remaining);
         Docks.Set(drop.Target,placed);
+        if (windows.Minimized(target.Active)) windows.Restore(target.Active);
         windows.Raise(target.Active);
         return true;
     }

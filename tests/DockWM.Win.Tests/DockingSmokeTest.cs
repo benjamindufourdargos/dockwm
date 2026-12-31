@@ -501,12 +501,22 @@ internal sealed partial class DesktopScenario
         if(desktop.FitAndPlace(new Pane(reopenedBounds,[reopened],reopened),null)==null ||
            Frame(reopened)==left)return 97;
         desktop.WindowOpened(reopened,Environment.TickCount64-500);
-        CheckOpeningWindows();
+        CheckWindowChanges();
         if(Group(reopened)?.Find(reopened)?.Id!=survivor || bars.Count!=1 ||
            Frame(a)!=left || Frame(b)!=right || Frame(reopened)!=left)return 98;
         CloseSample(reopened);
         Console.WriteLine("Reopened window joins the surviving tab without resizing neighbors OK");
         demo!.Clear();
+        // Keep the HWND alive, as apps that close to the tray do.
+        ((System.Windows.Window)System.Windows.Interop.HwndSource.FromHwnd(a)!.RootVisual).Hide();
+        var deadline=Environment.TickCount64+2000;
+        while(Group(a)!=null && Environment.TickCount64<deadline)
+        {
+            app.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ContextIdle);
+            CheckWindowChanges();
+            System.Threading.Thread.Sleep(10);
+        }
+        if(!IsWindow(a) || Group(a)!=null || Frame(b)!=area)return 117;
         CloseSample(a);
         if(tabNames.Get(a)!=null)return 116;
         if(Frame(b)!=area || Group(b)?.Find(b)==null)return 12;
@@ -522,7 +532,7 @@ internal sealed partial class DesktopScenario
         if(Group(b)?.Find(b)?.Area!=stripBounds || Frame(b)!=stripBounds)return 100;
         var late=Sample("Late restore","Delayed placement",100,100,480,320);
         var manual=Sample("Manual move","Keep floating",120,120,480,320);
-        desktop.BeforeDisplayChange(()=>Candidates(demo),0);
+        desktop.BeforeDisplayChange(0);
         OnEvent(0,10,manual,0,0,0,0);
         Stop();
         var nearStrip=Rectangle.Inflate(stripBounds,-20,-12);

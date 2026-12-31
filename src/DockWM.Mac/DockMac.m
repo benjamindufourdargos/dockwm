@@ -112,9 +112,9 @@ void scanWindows(void (*found)(NSInteger,Box)) {
     }
 }
 
-int place(NSInteger key, Box b) {
+int writeFrame(NSInteger key, Box b) {
     AXUIElementRef e = element(key);
-    if (!e) return 0;
+    if (!e || b.w <= 0 || b.h <= 0) return 0;
     CGPoint p = CGPointMake(b.x,b.y);
     CGSize s = CGSizeMake(b.w,b.h);
     AXValueRef pos = AXValueCreate(kAXValueTypeCGPoint,&p);
@@ -126,19 +126,29 @@ int place(NSInteger key, Box b) {
         fprintf(stderr,"AX window=%ld size=%d position=%d finalSize=%d\n",(long)key,first,move,resize);
     CFRelease(pos);
     CFRelease(size);
-    Box actual;
-    return readFrame(key,&actual)==1 && abs(actual.x-b.x)<=1 && abs(actual.y-b.y)<=1 &&
-        abs(actual.w-b.w)<=1 && abs(actual.h-b.h)<=1;
+    // An AX timeout can still be followed by a successful placement.
+    // The managed caller verifies the actual frame, including enforced sizes.
+    return 1;
 }
 
 static NSRunningApplication *owner(NSInteger key) {
     pid_t pid;
-    if (AXUIElementGetPid(element(key),&pid)) return nil;
+    AXUIElementRef e = element(key);
+    if (!e || AXUIElementGetPid(e,&pid)) return nil;
     return [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
 }
+int isMinimized(NSInteger key) {
+    return [attribute(element(key),kAXMinimizedAttribute) boolValue];
+}
+void restoreWindow(NSInteger key) {
+    AXUIElementRef e = element(key);
+    if (e) AXUIElementSetAttributeValue(e,kAXMinimizedAttribute,kCFBooleanFalse);
+}
 void raiseWindow(NSInteger key) {
+    AXUIElementRef e = element(key);
+    if (!e) return;
     [owner(key) activateWithOptions:0];
-    AXUIElementPerformAction(element(key),kAXRaiseAction);
+    AXUIElementPerformAction(e,kAXRaiseAction);
 }
 
 static NSPanel *panel(void) {

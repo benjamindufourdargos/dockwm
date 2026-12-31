@@ -4,7 +4,7 @@ namespace DockWM.Core;
 
 // Native move completion can overwrite a successful placement. Both platforms
 // verify the final frames before publishing a new layout or raising a tab.
-internal sealed class PendingDrop(IWindows windows, Display screen, PanelNode? previous,
+internal sealed class PendingDrop(IWindowSystem windows, Display screen, PanelNode? previous,
     nint source, long start, Action<string>? log)
 {
     readonly Dictionary<nint, Rectangle> before = [];
@@ -12,6 +12,7 @@ internal sealed class PendingDrop(IWindows windows, Display screen, PanelNode? p
     PanelNode? plan;
     long next = start + 40;
     bool retried;
+    long? matchingSince;
 
     internal bool Start(PanelNode tree)
     {
@@ -62,15 +63,26 @@ internal sealed class PendingDrop(IWindows windows, Display screen, PanelNode? p
         }
         if (ready && windows.Frame(source) != null)
         {
+            matchingSince ??= now;
+            if (!interrupted && now-start < 350 && now-matchingSince.Value < windows.DropStabilityMs)
+            {
+                next = Math.Min(start+350,now+30);
+                return false;
+            }
             docks.Set(screen,plan);
-            if (!interrupted) windows.Raise(source);
+            if (!interrupted)
+            {
+                if (windows.Minimized(source)) windows.Restore(source);
+                windows.Raise(source);
+            }
             log?.Invoke($"drop committed +{now-start}ms window={source}");
             return true;
         }
+        matchingSince = null;
         if (!interrupted && now-start < 350)
         {
             retried |= retry;
-            next = now + 30;
+            next = Math.Min(start+350,now+30);
             return false;
         }
         log?.Invoke($"rollback +{now-start}ms interrupted={interrupted}");

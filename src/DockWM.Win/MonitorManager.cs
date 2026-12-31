@@ -10,7 +10,7 @@ namespace DockWM.Win;
 internal partial class Program
 {
     readonly DispatcherTimer displayDelay=new(){Interval=TimeSpan.FromMilliseconds(600)};
-    readonly DispatcherTimer openingDelay=new(){Interval=TimeSpan.FromMilliseconds(400)};
+    readonly DispatcherTimer windowDelay=new(){Interval=TimeSpan.FromMilliseconds(400)};
     const string Settings=@"HKEY_CURRENT_USER\Software\DockWM";
     bool detectAtStartup=true;
     int checksRemaining;
@@ -18,12 +18,12 @@ internal partial class Program
 
     void ConfigureScreens()
     {
-        desktop.Displays(Displays(),null);
+        desktop.Displays(Displays(),detect:false);
         HwndSource.FromHwnd(surface)!.AddHook(DisplayMessage);
         var registration=RegisterPowerSettingNotification(surface,LidSwitch,0);
         if(registration!=0)app.Exit+=(_,_)=>UnregisterPowerSettingNotification(registration);
         displayDelay.Tick+=(_,_)=>CheckDisplays();
-        openingDelay.Tick+=(_,_)=>CheckOpeningWindows();
+        windowDelay.Tick+=(_,_)=>CheckWindowChanges();
         if(docks.Screens.Length==0)ScheduleChecks();
         if(demo!=null){detectAtStartup=false;return;}
         // Honor an earlier opt-out even though the tray no longer exposes this setting.
@@ -33,17 +33,17 @@ internal partial class Program
         if(detectAtStartup)Detect(docks.Screens);
     }
 
-    internal void CheckOpeningWindows()
+    internal void CheckWindowChanges()
     {
         if(desktop.Settling || moving!=0 || bars.Values.Any(b=>b.MovingPane) || displayDelay.IsEnabled)return;
-        if(desktop.CheckOpenings(Environment.TickCount64,h=>IsCandidate(h,demo),
+        if(desktop.CheckWindows(Environment.TickCount64,h=>IsCandidate(h,demo),
             GetForegroundWindow(),presenter?.PanelId))RefreshBars();
-        if(!desktop.CheckingOpenings)openingDelay.Stop();
+        if(!desktop.CheckingWindows)windowDelay.Stop();
     }
 
     void ScheduleChecks()
     {
-        if(detectAtStartup)desktop.BeforeDisplayChange(Scan,moving);
+        if(detectAtStartup)desktop.BeforeDisplayChange(moving);
         displayDelay.Stop();
         checksRemaining=3;
         displayDelay.Interval=TimeSpan.FromMilliseconds(600);
@@ -67,17 +67,12 @@ internal partial class Program
     internal void ReconcileDisplays(Display[] screens,bool retry)
     {
         StopIfDisplayMissing(screens);
-        bool changed=desktop.Displays(screens,detectAtStartup ? Scan : null,retry,repair:true);
-        if(!retry)changed|=desktop.AfterDisplayChange(Scan,GetForegroundWindow(),presenter?.PanelId);
+        bool changed=desktop.Displays(screens,detectAtStartup,retry,repair:true);
+        if(!retry)changed|=desktop.AfterDisplayChange(GetForegroundWindow(),presenter?.PanelId);
         if(changed)RefreshBars();
     }
 
-    internal void StopIfDisplayMissing(Display[] screens)
-    {
-        if(presenter is not {Idle:false} output)return;
-        if(!screens.Any(s=>docks[s]?.Leaves.Any(p=>p.Id==output.PanelId)==true))
-            output.Stop();
-    }
+    internal void StopIfDisplayMissing(Display[] screens) => presenter?.StopIfDisplayMissing(screens);
 
     nint DisplayMessage(nint hwnd,int message,nint param,nint data,ref bool handled)
     {
@@ -95,12 +90,9 @@ internal partial class Program
         return 0;
     }
 
-    IEnumerable<(nint Handle,System.Drawing.Rectangle Frame)> Scan() =>
-        Candidates(demo);
-
     internal void Detect(IEnumerable<Display> screens)
     {
-        desktop.Detect(screens,Scan());
+        desktop.Detect(screens);
         RefreshBars();
     }
 }

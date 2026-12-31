@@ -63,7 +63,7 @@ internal partial class Program
         var hook=SetWinEventHook(10,11,0,callback,0,0,0);
         if(hook==0){Console.Error.WriteLine("Failed to register the Win32 event hook.");return 2;}
         EventProc lifecycle=OnWindowLifecycle;
-        var lifecycleHook=SetWinEventHook(0x8001,0x8002,0,lifecycle,0,0,0);
+        var lifecycleHook=SetWinEventHook(0x8001,0x8003,0,lifecycle,0,0,0);
         EventProc focus=OnFocus;
         var focusHook=SetWinEventHook(3,3,0,focus,0,0,0);
         Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;app.Dispatcher.InvokeAsync(()=>app.Shutdown());};

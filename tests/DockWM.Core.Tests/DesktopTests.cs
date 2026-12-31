@@ -3,7 +3,7 @@ using System.Drawing;
 using DockWM.Core;
 using Xunit;
 
-public class DesktopTests : IWindows
+public class DesktopTests : IWindowSystem
 {
     static readonly Rectangle Work = new(-1200, 25, 1200, 800);
     readonly Dictionary<nint, Rectangle> frames = new();
@@ -15,18 +15,30 @@ public class DesktopTests : IWindows
     public DesktopTests()
     {
         desktop = new(this);
-        desktop.Displays([Left],() => []);
+        desktop.Displays([Left]);
     }
 
-    Rectangle? IWindows.Frame(nint id) => frames[id];
-    bool IWindows.Place(nint id, Rectangle frame)
+    Rectangle? IWindowSystem.Frame(nint id) => frames[id];
+    nint hidden, minimized, maximized;
+    (nint, Rectangle)[] candidates = [];
+    int scans;
+    IEnumerable<(nint Handle, Rectangle Frame)> IWindowSystem.Scan()
+    {
+        scans++;
+        return candidates;
+    }
+    void IWindowSystem.Restore(nint id) { Assert.Equal(minimized,id); minimized = 0; }
+    bool IWindowSystem.Maximized(nint id) => id == maximized;
+    bool IWindowSystem.Available(nint id) => id != hidden;
+    bool IWindowSystem.Minimized(nint id) => id == minimized;
+    bool IWindowSystem.Place(nint id, Rectangle frame)
     {
         writes++;
         if (writes <= delayWrites || frame.Width < 320) return false;
         frames[id] = frame;
         return true;
     }
-    void IWindows.Raise(nint id) => raised = id;
+    void IWindowSystem.Raise(nint id) => raised = id;
 
     void Drop(nint id, int x, int y = 400)
     {
@@ -140,9 +152,57 @@ public class DesktopTests : IWindows
     }
 
     [Fact]
+    public void TabClickRestoresAndPlacesBeforeRaisingWhileFocusNeverRaises()
+    {
+        Drop(1,-600);
+        Drop(2,-600);
+        minimized = 1;
+        frames[1] = Rectangle.Inflate(Work,-50,-50);
+        Assert.True(desktop.SelectTab(1,true));
+        Assert.Equal(0,minimized);
+        Assert.Equal(Work,frames[1]);
+        Assert.Equal(1,raised);
+        Assert.True(desktop.FocusChanged(2,0));
+        Assert.Equal(2,desktop.Docks[Left]!.Find(1)!.Active);
+        Assert.Equal(1,raised);
+        hidden = 1;
+        Assert.False(desktop.SelectTab(1,true));
+        Assert.Equal(2,desktop.Docks[Left]!.Find(1)!.Active);
+    }
+
+    [Fact]
+    public void FocusRepairsOnlyAnIdleNormalWindow()
+    {
+        Drop(1,-600);
+        var smaller = frames[1] = Rectangle.Inflate(Work,-50,-50);
+        desktop.FocusChanged(1,1);
+        Assert.Equal(smaller,frames[1]);
+        maximized = 1;
+        desktop.FocusChanged(1,0);
+        Assert.Equal(smaller,frames[1]);
+        maximized = 0;
+        desktop.FocusChanged(1,0);
+        Assert.Equal(Work,frames[1]);
+    }
+
+    [Fact]
+    public void StartingAStackFinishesThePendingTabWithoutRaisingIt()
+    {
+        Drop(1,-600);
+        desktop.Begin(2,new(10,10,500,500));
+        frames[2] = new(-600,400,500,500);
+        desktop.Track(frames[2],new(-600,400),true,true,0);
+        Assert.True(desktop.Settling);
+        Assert.True(desktop.BeginStack(1));
+        Assert.False(desktop.Settling);
+        Assert.Equal(1,raised);
+        Assert.False(desktop.FocusChanged(1,0));
+    }
+
+    [Fact]
     public void StackMoveCancelsRestoresThenMergesAcrossDisplays()
     {
-        desktop.Displays([Left,Right],() => []);
+        desktop.Displays([Left,Right]);
         Drop(1,-1190);
         Drop(2,-900);
         Drop(3,-300);
@@ -171,13 +231,15 @@ public class DesktopTests : IWindows
     {
         frames[1] = Right.Work;
         frames[2] = Right.Work;
-        desktop.Displays([Left,Right],() => [(1,frames[1]),(2,frames[2])]);
+        candidates = [(1,frames[1]),(2,frames[2])];
+        desktop.Displays([Left,Right]);
+        candidates = [];
         Assert.Equal(1,desktop.Docks[Right]!.Find(2)!.Active);
-        desktop.Displays([Left],() => []);
+        desktop.Displays([Left]);
         Assert.True(desktop.Docks.Contains(1));
         Assert.Null(desktop.Docks.Group(1));
         frames[1] = Work;
-        desktop.Displays([Left,Right],() => []);
+        desktop.Displays([Left,Right]);
         Assert.Equal(Right.Work,frames[1]);
         Assert.Null(desktop.Docks[Left]);
     }
@@ -222,7 +284,7 @@ public class DesktopTests : IWindows
     [Fact]
     public void ChangingDpiWhileDraggingDoesNotResizeTheOldDock()
     {
-        desktop.Displays([Left,Right],() => []);
+        desktop.Displays([Left,Right]);
         Drop(1,-1190);
         Drop(2,-300);
         desktop.Begin(1,frames[1]);
@@ -260,15 +322,50 @@ public class DesktopTests : IWindows
     }
 
     [Fact]
+    public void ClosingToTrayLeavesNoGhostTabWhenTheOtherWindowsClose()
+    {
+        Drop(1,-1190);
+        Drop(2,-300);
+        Drop(3,-900);
+        Drop(4,-900);
+        Assert.Equal(3,desktop.Docks[Left]!.Find(1)!.Tabs.Length);
+        hidden = 3;
+        desktop.WindowHidden(3,0);
+        desktop.Forget(4);
+        Assert.False(desktop.CheckWindows(349,_ => true,0,null));
+        Assert.True(desktop.CheckWindows(350,_ => true,0,null));
+        Assert.False(desktop.Docks.Contains(3));
+        Assert.NotEqual(Work,frames[2]);
+        desktop.Forget(1);
+        Assert.Equal(Work,frames[2]);
+        Assert.False(desktop.CheckingWindows);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MinimizedOrAlreadyVisibleWindowsKeepTheirTabs(bool minimize)
+    {
+        Drop(1,-600);
+        hidden = 1;
+        desktop.WindowHidden(1,0);
+        if (minimize) minimized = 1;
+        else hidden = 0;
+        Assert.False(desktop.CheckWindows(400,_ => true,0,null));
+        Assert.True(desktop.Docks.Contains(1));
+        Assert.False(desktop.CheckingWindows);
+    }
+
+    [Fact]
     public void ReopenedWindowWaitsForItsFrameAndOnlyMovesItself()
     {
         Drop(1,-600);
         frames[2] = Rectangle.Inflate(Work,-10,-10);
         desktop.WindowOpened(2,0);
         int before = writes;
-        Assert.False(desktop.CheckOpenings(349,_ => true,2,null));
-        Assert.True(desktop.CheckOpenings(350,_ => true,2,null));
-        Assert.False(desktop.CheckingOpenings);
+        Assert.False(desktop.CheckWindows(349,_ => true,2,null));
+        Assert.True(desktop.CheckWindows(350,_ => true,2,null));
+        Assert.False(desktop.CheckingWindows);
         Assert.Equal(before+1,writes);
         Assert.Equal(Work,frames[2]);
         Assert.Equal(2,desktop.Docks[Left]!.Find(1)!.Active);
@@ -281,8 +378,8 @@ public class DesktopTests : IWindows
         frames[2] = Work;
         desktop.WindowOpened(2,0);
         var shared = desktop.Docks[Left]!.Find(1)!.Id;
-        Assert.False(desktop.CheckOpenings(2000,_ => true,2,shared));
-        Assert.False(desktop.CheckingOpenings);
+        Assert.False(desktop.CheckWindows(2000,_ => true,2,shared));
+        Assert.False(desktop.CheckingWindows);
         Assert.False(desktop.Docks.Contains(2));
     }
 
@@ -290,11 +387,14 @@ public class DesktopTests : IWindows
     public void DisplayRecoveryExcludesManualMovesAndUsesTheFirstSnapshot()
     {
         Drop(1,-600);
-        desktop.BeforeDisplayChange(() => [],0);
-        desktop.BeforeDisplayChange(() => throw new System.Exception("Duplicate scan"),0);
+        int before = scans;
+        desktop.BeforeDisplayChange(0);
+        desktop.BeforeDisplayChange(0);
+        Assert.Equal(before+1,scans);
         frames[2] = frames[3] = Work;
         desktop.Begin(2,Work);
-        Assert.True(desktop.AfterDisplayChange(() => [(2,Work),(3,Work)],3,null));
+        candidates = [(2,Work),(3,Work)];
+        Assert.True(desktop.AfterDisplayChange(3,null));
         Assert.False(desktop.Docks.Contains(2));
         Assert.True(desktop.Docks.Contains(3));
     }
@@ -315,10 +415,11 @@ public class DesktopTests : IWindows
     public void RetryDetectsOnlyNewScreensAndCanRepairExistingOnes()
     {
         Drop(1,-600);
-        desktop.Displays([Left,Right],() => [],retry:true);
+        desktop.Displays([Left,Right],retry:true);
         frames[1] = Rectangle.Inflate(Work,-10,-10);
         frames[2] = Right.Work;
-        Assert.True(desktop.Displays([Left,Right],() => [(2,Right.Work)],repair:true));
+        candidates = [(2,Right.Work)];
+        Assert.True(desktop.Displays([Left,Right],repair:true));
         Assert.Equal(Work,frames[1]);
         Assert.Equal(2,desktop.Docks[Right]!.Find(2)!.Active);
     }
@@ -381,7 +482,7 @@ public class DesktopTests : IWindows
     {
         var trace = new List<string>();
         var app = new Desktop(this,trace.Add);
-        app.Displays([Left],() => []);
+        app.Displays([Left]);
         Drop(1,-1190);
         app.Docks.Set(Left,desktop.Docks[Left]);
         var original = frames[1];

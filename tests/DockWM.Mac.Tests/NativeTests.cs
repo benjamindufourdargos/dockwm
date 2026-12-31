@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -31,13 +32,26 @@ public class NativeTests
         }));
 
         if (Environment.GetEnvironmentVariable("DOCKWM_MAC_LIBRARY") is not {} path) return;
+        // Use the packaged library for the lifetime of this test process. P/Invoke
+        // caches resolved entry points, so unloading it would invalidate them.
         var library = NativeLibrary.Load(Path.GetFullPath(path));
-        try
+        var assembly = typeof(WindowOperations).Assembly;
+        NativeLibrary.SetDllImportResolver(assembly,(name,_,_) => name == "DockMac" ? library : 0);
+        foreach (var type in assembly.GetTypes())
+        foreach (var method in type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public))
         {
-            foreach (var name in new[] { "runDock", "configureSharing", "present", "configureStack" })
-                NativeLibrary.GetExport(library, name);
+            if (method.GetCustomAttribute<DllImportAttribute>() is { Value: "DockMac" } import)
+                NativeLibrary.GetExport(library,import.EntryPoint ?? method.Name);
         }
-        finally { NativeLibrary.Free(library); }
+
+        // No real windows or Accessibility permission needed for a stale key.
+        var windows = new WindowOperations();
+        Assert.False(windows.Available(-1));
+        Assert.Null(windows.Frame(-1));
+        Assert.False(windows.Place(-1,new Rectangle(-1200,25,600,800)));
+        Assert.False(windows.Minimized(-1));
+        windows.Restore(-1);
+        windows.Raise(-1);
     }
 
     [Fact, Trait("Category", "Integration")]

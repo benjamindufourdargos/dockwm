@@ -6,7 +6,8 @@ namespace DockWM.Win;
 
 internal partial class Program
 {
-    internal readonly Desktop desktop=new(new WindowOperations());
+    internal readonly Desktop desktop;
+    internal Program() => desktop=new(new WindowOperations(()=>demo));
     internal MonitorDocks docks=>desktop.Docks;
     internal readonly Dictionary<nint,TabStrip> bars=[];
     internal readonly TabNames tabNames=new();
@@ -15,6 +16,12 @@ internal partial class Program
     internal void OnWindowLifecycle(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
     {
         if(h==0 || obj!=0 || child!=0)return;
+        if(type==0x8003) // EVENT_OBJECT_HIDE, including close to tray
+        {
+            desktop.WindowHidden(h,Environment.TickCount64);
+            if(desktop.CheckingWindows)windowDelay.Start();
+            return;
+        }
         if(type==0x8002)
         {
             if(demo==null && detectAtStartup && h!=moving && GetAncestor(h,2)==h &&
@@ -23,7 +30,7 @@ internal partial class Program
                 GetWindowThreadProcessId(h,out var pid);
                 if(pid!=Environment.ProcessId)desktop.WindowOpened(h,Environment.TickCount64);
             }
-            if(desktop.CheckingOpenings)openingDelay.Start();
+            if(desktop.CheckingWindows)windowDelay.Start();
             return;
         }
         tabNames.Forget(h);
@@ -36,20 +43,13 @@ internal partial class Program
         if(h==0 || h!=GetForegroundWindow())return;
         if(presenter is {Idle:true} output && h==output.Handle)output.RequestChoices();
         foreach(var strip in bars.Values)strip.SyncForeground(h);
-        if(desktop.Settling || (displayDelay.IsEnabled && checksRemaining==3) || bars.Values.Any(b=>b.MovingPane))return;
-        if(Group(h)?.Find(h) is not {} pane)return;
-        if(pane.HasTabs)SelectTab(h,false);
-        else if(!IsIconic(h) && !IsZoomed(h) && h!=moving && !WindowFit.Close(Frame(h),pane.Content))
-            Place(h,pane.Content);
+        if((displayDelay.IsEnabled && checksRemaining==3) || bars.Values.Any(b=>b.MovingPane))return;
+        if(desktop.FocusChanged(h,moving))RefreshBars();
     }
 
     internal void SelectTab(nint h,bool clicked)
     {
-        if(Group(h)?.Find(h) is not {} pane || !IsWindow(h))return;
-        if(IsIconic(h))ShowWindow(h,9);
-        if(!IsZoomed(h))Place(h,pane.Content);
-        desktop.SelectTab(h,clicked);
-        RefreshBars();
+        if(desktop.SelectTab(h,clicked))RefreshBars();
     }
 
     void MovePane(nint h,Point? cursor,Point? anchor)

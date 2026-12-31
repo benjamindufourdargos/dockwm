@@ -4,7 +4,7 @@ using DockWM.Core;
 
 namespace DockWM.Mac;
 
-internal sealed class Program : IWindows
+internal sealed class Program
 {
     private const string Library = "DockMac";
     [StructLayout(LayoutKind.Sequential)]
@@ -22,43 +22,20 @@ internal sealed class Program : IWindows
     [DllImport(Library)] private static extern void configureSharing(ChoosePane choose, Pick pick);
     [DllImport(Library)] private static extern void present(nint id, Box area);
     [DllImport(Library)] private static extern void runDock(Tick tick, TabAction action, MouseUp mouseUp, int diagnostics);
-    [DllImport(Library)] private static extern nint hit(int x, int y);
-    [DllImport(Library)] private static extern int readFrame(nint id, out Box box);
-    [DllImport(Library)] private static extern int place(nint id, Box box);
-    [DllImport(Library)] private static extern void raiseWindow(nint id);
-    [DllImport(Library)] private static extern int releaseWindow(nint id);
     [DllImport(Library)] private static extern void preview(Box box);
     [DllImport(Library)] private static extern void tabs(Box box, [In] nint[] ids, int count, nint active);
 
-    public Rectangle? Frame(nint id) => readFrame(id, out var box) == 1 ? box.Rect : null;
-    public bool Place(nint id, Rectangle frame) => place(id, new(frame)) == 1;
-    public void Raise(nint id) => raiseWindow(id);
-
     private readonly Updates updates = new();
+    private readonly WindowOperations windows = new();
     private readonly Desktop desktop;
     private readonly PresentationSession presentation = new();
     private readonly PanePicker picker = new();
     private bool gripVisible;
-    private delegate void DisplayFound(uint id, Box area, uint scale);
-    private delegate void WindowFound(nint id, Box frame);
     private delegate void StackAction(nint id, int x, int y, int phase);
-    [DllImport(Library)] private static extern void scanScreens(DisplayFound found);
-    [DllImport(Library)] private static extern void scanWindows(WindowFound found);
     [DllImport(Library)] private static extern void configureStack(StackAction callback);
-
-    private IEnumerable<(nint, Rectangle)> Scan()
-    {
-        var result = new List<(nint,Rectangle)>();
-        scanWindows((id,box) => {
-            tracked.Add(id);
-            result.Add((id,box.Rect));
-        });
-        return result;
-    }
 
     private void Stack(nint id, int x, int y, int phase)
     {
-        if (phase == 0) desktop.VerifyDrop(Environment.TickCount64,true);
         if (phase == 0 && !desktop.BeginStack(id)) return;
         var target = desktop.MoveStack(new(x,y),phase == 3,phase == 2,presentation.Merging);
         preview(new(target ?? Rectangle.Empty));
@@ -104,7 +81,6 @@ internal sealed class Program : IWindows
         current = source;
         present(source.Window,new(source.Area));
     }
-    private readonly HashSet<nint> tracked = [];
     private readonly TabHover tabHover = new();
     private Pane? shown;
     private long nextCheck = Environment.TickCount64;
@@ -113,7 +89,7 @@ internal sealed class Program : IWindows
     {
         Action<string>? log = null;
         if (diagnostics) log = message => Console.Error.WriteLine($"{DateTime.Now:HH:mm:ss.fff} {message}");
-        desktop = new(this,log);
+        desktop = new(windows,log);
     }
 
     private void OnTab(nint id, double left, double width)
@@ -124,34 +100,19 @@ internal sealed class Program : IWindows
 
     private void OnMouseUp(int shift, int x, int y) => desktop.MouseUp(shift != 0,new(x,y));
 
-    private nint Hit(Point cursor)
-    {
-        var id = hit(cursor.X,cursor.Y);
-        if (id != 0) tracked.Add(id);
-        return id;
-    }
-
     private void Poll(int down, int shift, int x, int y, Box screen)
     {
         updates.Poll();
         var cursor = new Point(x,y);
         var now = Environment.TickCount64;
-        if (picker.Active || !desktop.PollPointer(down != 0,shift != 0,cursor,now,Hit,r => preview(new(r)))) return;
+        if (picker.Active || !desktop.PollPointer(down != 0,shift != 0,cursor,now,windows.Hit,r => preview(new(r)))) return;
         if (!desktop.PointerDown && now >= nextCheck)
         {
             nextCheck = Environment.TickCount64 + 750;
-            var screens = new List<Display>();
-            scanScreens((id,box,scale) => screens.Add(new(id.ToString(), $"Display {id}",box.Rect,scale)));
-            desktop.Displays(screens.ToArray(),Scan);
-            foreach (var id in tracked.ToArray())
-            {
-                if (readFrame(id, out _) < 0)
-                    desktop.Forget(id);
-                if (!desktop.Docks.Contains(id))
-                {
-                    if (releaseWindow(id) != 0) tracked.Remove(id);
-                }
-            }
+            var screens = windows.Displays();
+            if (presentation.StopIfDisplayMissing(desktop.Docks,screens)) SyncSharing();
+            desktop.Displays(screens);
+            windows.ReleaseUnused(desktop);
         }
 
         SyncSharing();

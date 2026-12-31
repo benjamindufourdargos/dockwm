@@ -7,20 +7,33 @@ public sealed partial class Desktop
     readonly HashSet<string> awaitingLayout = [];
 
     readonly Dictionary<nint,long> opening = [];
+    readonly Dictionary<nint,long> hidden = [];
     readonly HashSet<nint> movedByUser = [];
     Dictionary<nint,Rectangle>? beforeDisplayChange;
 
-    public bool CheckingOpenings => opening.Count > 0;
+    public bool CheckingWindows => opening.Count > 0 || hidden.Count > 0;
+
+    public void WindowHidden(nint id, long now)
+    {
+        if (Docks.Contains(id)) hidden.TryAdd(id,now);
+    }
 
     public void WindowOpened(nint id, long now)
     {
         if (id != source && !movedByUser.Contains(id) && !Docks.Contains(id)) opening[id] = now;
     }
 
-    public bool CheckOpenings(long now, Func<nint,bool> eligible, nint foreground, Guid? presenting)
+    public bool CheckWindows(long now, Func<nint,bool> eligible, nint foreground, Guid? presenting)
     {
         if (Settling || DraggingStack) return false;
         bool changed = false;
+        // A transient hide during a native window transition must keep the tab.
+        foreach (var (id,since) in hidden.ToArray())
+        {
+            if (now - since < 350) continue;
+            hidden.Remove(id);
+            if (!windows.Available(id) && !windows.Minimized(id)) changed |= Forget(id);
+        }
         foreach (var (id,shown) in opening.ToArray())
         {
             // Some applications restore saved bounds after their first paint.
@@ -32,19 +45,18 @@ public sealed partial class Desktop
         return changed;
     }
 
-    public void BeforeDisplayChange(Func<IEnumerable<(nint Handle, Rectangle Frame)>> scan, nint moving)
+    public void BeforeDisplayChange(nint moving)
     {
         if (beforeDisplayChange != null) return;
-        beforeDisplayChange = scan().ToDictionary(w => w.Handle,w => w.Frame);
+        beforeDisplayChange = windows.Scan().ToDictionary(w => w.Handle,w => w.Frame);
         if (moving != 0) movedByUser.Add(moving);
     }
 
-    public bool AfterDisplayChange(Func<IEnumerable<(nint Handle, Rectangle Frame)>> scan,
-        nint foreground, Guid? presenting)
+    public bool AfterDisplayChange(nint foreground, Guid? presenting)
     {
         if (beforeDisplayChange == null) return false;
         bool changed = false;
-        foreach (var (id,frame) in scan())
+        foreach (var (id,frame) in windows.Scan())
             if (!beforeDisplayChange.TryGetValue(id,out var old) || frame != old)
                 changed |= TryAttach(id,id == foreground,presenting);
         beforeDisplayChange = null;
@@ -52,10 +64,10 @@ public sealed partial class Desktop
         return changed;
     }
 
-    public bool Displays(Display[] screens, Func<IEnumerable<(nint Handle, Rectangle Frame)>>? scan,
+    public bool Displays(Display[] screens, bool detect = true,
         bool retry = false, bool repair = false)
     {
-        if (scan != null)
+        if (detect)
             foreach (var screen in screens)
                 if (Docks[screen] == null && !Docks.Screens.Any(old => old.Id == screen.Id))
                     awaitingLayout.Add(screen.Id);
@@ -68,9 +80,9 @@ public sealed partial class Desktop
         }, repair ? NeedsRepair : null, retry);
 
         var pending = screens.Where(s => awaitingLayout.Contains(s.Id) && Docks[s] == null).ToArray();
-        if (pending.Length > 0 && scan != null)
+        if (pending.Length > 0 && detect)
         {
-            Detect(pending,scan());
+            Detect(pending);
             changed = true;
         }
         if (retry) awaitingLayout.IntersectWith(pending.Where(s => Docks[s] == null).Select(s => s.Id));
@@ -82,9 +94,9 @@ public sealed partial class Desktop
         !windows.Minimized(id) && !windows.Maximized(id) && windows.Available(id) &&
         windows.Frame(id) != p.Content));
 
-    public void Detect(IEnumerable<Display> screens, IEnumerable<(nint Handle, Rectangle Frame)> candidates)
+    public void Detect(IEnumerable<Display> screens)
     {
-        var snapshot = candidates.ToArray();
+        var snapshot = windows.Scan().ToArray();
         foreach (var screen in screens)
         {
             if (Docks[screen] != null) continue;

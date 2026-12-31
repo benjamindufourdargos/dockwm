@@ -21,6 +21,20 @@ public class PresentationSessionTests
     }
 
     [Fact]
+    public void DisconnectStopsOnlyTheSourceAndReconnectionDoesNotResume()
+    {
+        Display source = new("A","A",Area,96);
+        Display other = new("B","B",Area with { X = 1200 },96);
+        var docks = new MonitorDocks();
+        docks.Set(source,stack);
+        presentation.Start(stack.Id);
+        Assert.False(presentation.StopIfDisplayMissing(docks,[source with { Dpi = 144 }]));
+        Assert.True(presentation.StopIfDisplayMissing(docks,[other]));
+        Assert.False(presentation.StopIfDisplayMissing(docks,[source,other]));
+        Assert.Null(presentation.PanelId);
+    }
+
+    [Fact]
     public void UnrelatedMergeKeepsSelectionUntilExplicitStop()
     {
         presentation.Start(stack.Id);

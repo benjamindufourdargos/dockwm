@@ -44,8 +44,10 @@ jobs:
         with:
           name: DockWM-macOS-arm64.zip
           skip-decompress: true
-      - run: |
+      - run: dotnet test tests/DockWM.Core.Tests -c Release
+      - name: Verify the packaged ARM64 bridge and run macOS placement tests
+        run: |
           ditto -x -k DockWM-macOS-arm64.zip unpacked
           codesign --verify --strict unpacked/DockWM.app
           DOCKWM_MAC_LIBRARY="$PWD/unpacked/DockWM.app/Contents/MacOS/libDockMac.dylib" \
-            dotnet test tests/DockWM.Mac.Tests -c Release --filter FullyQualifiedName~NativeTests.Bridge
+            dotnet test tests/DockWM.Mac.Tests -c Release
