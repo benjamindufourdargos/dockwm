@@ -128,7 +128,7 @@ After a display change, DockWM waits for Windows to finish restoring positions. 
 2. In Teams or another meeting app, choose **Share → Window → DockWM – Presentation**. DockWM keeps one window ready at the bottom edge of the screen without capturing any pane. Viewers may see the standby message until you select a pane.
 3. When the meeting app activates DockWM, move the pointer over your docked panes. The pane under the pointer lights up in amber. Click it to present its active tab. Press **Esc** or right-click to cancel.
 
-Selection uses the pane boundaries across connected displays. A floating window over a pane is ignored. The selection click does not reach the app underneath. Releasing over another pane or switching apps cancels the selection.
+Selection uses the pane boundaries across connected displays. A floating window over a pane is ignored. The selection click does not reach the app underneath. Releasing over another pane, switching apps or changing the active tab during the click cancels the selection.
 
 The taskbar button appears as soon as the meeting app brings DockWM to the foreground, before you choose a pane. It stays available during presentation. Canceling pane selection closes the shared window so the meeting app can end that share. To retry, choose **Share → Window → DockWM – Presentation** again. DockWM creates a fresh standby window for the next attempt. Your meeting app must list the standby window and activate it to start pane selection.
 
@@ -140,7 +140,7 @@ Point directly at the original app. DockWM includes its pointer in the shared im
 
 Disconnecting the source display stops capture. After reconnecting, activate **DockWM – Presentation** and select a pane again. Switch tabs to change what the audience sees. To show a different pane, stop presenting in DockWM and select **DockWM – Presentation** again in your meeting app.
 
-The presentation follows a stack when you move it using the grip. Merging either stack involved in a presentation stops capture. Check the active tab, then activate the presentation window and select the combined pane.
+The presentation follows a stack when you move it using the grip. If the selected pane disappears, capture stops. Merging either stack involved in a presentation stops capture. Check the active tab, then activate the presentation window and select the combined pane.
 
 > [!IMPORTANT]
 > Every tab you activate in the selected pane becomes visible to the audience. Stop sharing in your meeting app before opening sensitive content.
@@ -173,14 +173,14 @@ To disable automatic startup, press **Win + R**, enter `shell:startup`, and remo
 
 ## Development
 
-[DockWM.Core](src/DockWM.Core/) calculates pane geometry, tab order and size constraints. [DockWM.Win](src/DockWM.Win/) handles Win32 window events, WPF overlays and presentation capture. [DockWM.Mac](src/DockWM.Mac/) uses the same layout engine with native macOS window controls and capture.
+[DockWM.Core](src/DockWM.Core/) manages layout, tab order, size constraints, pane selection and presentation tracking on both platforms. [DockWM.Win](src/DockWM.Win/) handles Win32 window events, WPF overlays and presentation capture. [DockWM.Mac](src/DockWM.Mac/) handles native macOS window controls and capture.
 
 ```powershell
 dotnet build
 dotnet test
 ```
 
-The [unit tests](tests/DockWM.Core.Tests/) exercise the layout engine. Two additional checks open temporary windows on an interactive Windows desktop.
+The [unit tests](tests/DockWM.Core.Tests/) exercise the layout engine and presentation rules. Two additional checks open temporary windows on an interactive Windows desktop.
 
 ```powershell
 # Docking, layout detection, resizing, tabs and simulated reconnect when multiple displays are available

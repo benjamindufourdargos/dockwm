@@ -53,8 +53,14 @@ internal sealed partial class PresentationCaption : DockPanel
 
 internal sealed class Presentation : Window
 {
-    nint SourceHandle => docks.Active.SelectMany(t=>t.Leaves).FirstOrDefault(p=>p.Id==PanelId)?.Active ?? 0;
-    bool HasPanes => docks.Active.Any(t=>t.Leaves.Any(p=>p.Active!=0));
+    readonly PresentationSession session = new();
+    nint SourceHandle => session.Resolve(docks.Active).Window;
+    internal void Merging(Guid from, Guid into)
+    {
+        if(Idle)return;
+        session.Merging(from,into);
+        if(Idle)Stop();
+    }
     readonly Image image=new(){Stretch=Stretch.Uniform};
     readonly TextBlock message=new(){Foreground=Brushes.White,FontSize=26,
         HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
@@ -66,7 +72,7 @@ internal sealed class Presentation : Window
     byte[] buffer=[];
     bool reading,closed,retiring;
     internal event Action? SelectionCancelled;
-    public Guid PanelId {get; private set;}
+    public Guid PanelId => session.PanelId ?? Guid.Empty;
     public bool Idle=>PanelId==Guid.Empty;
     internal bool NoDock=>notice.Visibility==Visibility.Visible;
     readonly StackPanel notice=new()
@@ -99,14 +105,14 @@ internal sealed class Presentation : Window
     readonly Func<bool> overTaskbar;
 
     readonly MonitorDocks docks;
-    readonly PanePicker picker;
+    readonly WindowsPanePicker picker;
     internal PresentationTaskbar Taskbar {get;}=new();
 
     public Presentation(Func<bool> overTaskbar,MonitorDocks docks,Action<Guid?> highlight,
         Func<System.Drawing.Point> cursorPosition,Func<bool> leftHeld)
     {
         this.docks=docks;
-        picker=new PanePicker(()=>docks.OccupiedPaneAt(cursorPosition())?.Id,
+        picker=new WindowsPanePicker(docks,cursorPosition,
             leftHeld,highlight,PrepareChoice,CompleteChoice);
         this.overTaskbar=overTaskbar;
         ShowActivated=false;
@@ -162,7 +168,7 @@ internal sealed class Presentation : Window
     bool PrepareChoice()
     {
         if(Taskbar.ButtonVisible!=true)Taskbar.SetVisible(Handle,true);
-        if(!HasPanes)
+        if(!docks.HasOccupiedPanes)
         {
             ShowNoDock();
             return false;
@@ -326,7 +332,7 @@ internal sealed class Presentation : Window
         if(NoDock && !Behind)return;
         timer.Stop();
         hover.Stop();
-        PanelId=Guid.Empty;
+        session.Stop();
         Clear("");
         notice.Visibility=Visibility.Visible;
         Caption.MinimizeButton.Visibility=Visibility.Collapsed;
@@ -360,7 +366,7 @@ internal sealed class Presentation : Window
         hover.Stop();
         Clear("Waiting for a pane");
         SendBehind();
-        PanelId=Guid.Empty;
+        session.Stop();
         Taskbar.SetVisible(Handle,false);
         SizeOutput(800,450);
     }
@@ -370,7 +376,7 @@ internal sealed class Presentation : Window
         picker.Stop();
         HideNotice();
         bool starting=Idle;
-        PanelId=id;
+        session.Start(id);
         Clear("Connecting to pane…");
         if(starting)
         {
@@ -410,16 +416,16 @@ internal sealed class Presentation : Window
         WindowFeed? current=null;
         try
         {
-            var h=SourceHandle;
+            var h=session.FollowAll(docks.Active).Window;
             if(h==0 || !IsWindow(h) || h==Handle || IsIconic(h))
             {
-                if(h==0 && !HasPanes)
+                if(h==0 && !docks.HasOccupiedPanes)
                 {
                     ShowNoDock();
                     return;
                 }
-                Clear(h==0 ? "Pane closed" : "Window unavailable");
-                if(h==0)timer.Stop();
+                if(h==0)Stop();
+                else Clear("Window unavailable");
                 return;
             }
             if(feed?.Source!=h)

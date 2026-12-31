@@ -39,7 +39,7 @@ internal sealed class Program : IWindows
 
     private readonly Updates updates = new();
     private readonly Desktop desktop;
-    private readonly Presentation presentation = new();
+    private readonly PresentationSession presentation = new();
     private readonly PanePicker picker = new();
     private bool gripVisible;
     private delegate void DisplayFound(uint id, Box area, uint scale);
@@ -72,16 +72,26 @@ internal sealed class Program : IWindows
             SyncSharing();
         }
     }
-    private Source current;
+    private PaneSource current;
+    private enum PickPhase { Begin, Hover, Press, Release, Cancel }
 
     private nint PickAt(PickPhase phase, int x, int y, out Box highlight)
     {
         highlight = default;
         if (phase == PickPhase.Begin && (desktop.Settling || desktop.DraggingStack || drag != 0)) return 0;
         if (phase == PickPhase.Begin) shown = null;
-        var id = picker.Handle(desktop.Docks,phase,new(x,y),out var area);
-        highlight = new(area);
-        return id;
+        var docks = desktop.Docks;
+        Point cursor = new(x,y);
+        switch (phase)
+        {
+            case PickPhase.Begin: return picker.Begin(docks) ? 1 : 0;
+            case PickPhase.Release: return picker.Release(docks,cursor)?.Active ?? 0;
+            case PickPhase.Cancel: picker.Cancel(); return 0;
+            default:
+                var pane = phase == PickPhase.Press ? picker.Press(docks,cursor) : picker.Hover(docks,cursor);
+                if (pane != null) highlight = new(pane.Area);
+                return 0;
+        }
     }
 
     private void Choose(nint id)

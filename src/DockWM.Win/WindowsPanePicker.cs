@@ -1,15 +1,18 @@
 using System.Windows.Threading;
+using DockWM.Core;
 using static DockWM.Win.Native;
 
 namespace DockWM.Win;
 
 // Owns mouse capture for one pane choice. The caller owns the window and the result.
-internal sealed class PanePicker
+internal sealed class WindowsPanePicker
 {
     enum Phase { Idle, Activating, Tracking, WaitingForRelease }
 
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(20) };
-    readonly Func<Guid?> paneAtCursor;
+    readonly PanePicker picker = new();
+    readonly MonitorDocks docks;
+    readonly Func<System.Drawing.Point> cursor;
     readonly Func<bool> leftHeld;
     readonly Action<Guid?> highlight;
     readonly Func<bool> prepare;
@@ -17,14 +20,15 @@ internal sealed class PanePicker
     Phase phase;
     nint window;
     long deadline;
-    Guid? hovered, pressed;
+    Pane? hovered;
 
     public bool Active => phase != Phase.Idle;
 
-    public PanePicker(Func<Guid?> paneAtCursor, Func<bool> leftHeld, Action<Guid?> highlight,
+    public WindowsPanePicker(MonitorDocks docks, Func<System.Drawing.Point> cursor, Func<bool> leftHeld, Action<Guid?> highlight,
         Func<bool> prepare, Action<Guid?> complete)
     {
-        this.paneAtCursor = paneAtCursor;
+        this.docks = docks;
+        this.cursor = cursor;
         this.leftHeld = leftHeld;
         this.highlight = highlight;
         this.prepare = prepare;
@@ -47,7 +51,8 @@ internal sealed class PanePicker
         timer.Stop();
         // ReleaseCapture can synchronously send WM_CAPTURECHANGED.
         phase = Phase.Idle;
-        hovered = pressed = null;
+        picker.Cancel();
+        hovered = null;
         if (GetCapture() == window) ReleaseCapture();
         highlight(null);
     }
@@ -73,7 +78,7 @@ internal sealed class PanePicker
                     return;
                 }
                 if (leftHeld()) return;
-                if (!prepare()) { Stop(); return; }
+                if (!prepare() || !picker.Begin(docks)) { Stop(); return; }
                 SetCapture(window);
                 if (GetCapture() != window)
                 {
@@ -83,10 +88,10 @@ internal sealed class PanePicker
                 phase = Phase.Tracking;
                 break;
             case Phase.WaitingForRelease:
-                if (Down(27) || Down(2) || Environment.TickCount64 >= deadline || paneAtCursor() != pressed)
+                if (Down(27) || Down(2) || Environment.TickCount64 >= deadline || !picker.Matches(picker.Hover(docks, cursor())))
                     Cancel();
                 else if (!leftHeld())
-                    Finish(pressed);
+                    Finish(picker.Release(docks, cursor())?.Id);
                 return;
             case Phase.Idle:
                 return;
@@ -98,21 +103,24 @@ internal sealed class PanePicker
             return;
         }
         // A parked window may not receive WM_MOUSEMOVE.
-        hovered = paneAtCursor();
-        highlight(hovered);
+        hovered = picker.Hover(docks, cursor());
+        highlight(hovered?.Id);
     }
 
     public void LostFocus(bool captureChanged = false)
     {
         if (phase != Phase.Tracking) return;
         // A sharing picker can take focus before WM_LBUTTONDOWN arrives.
-        if (leftHeld() && hovered is {} pane && (pressed == null || pressed == pane) && paneAtCursor() == pane)
+        var point = cursor();
+        var current = picker.Hover(docks, point);
+        if (leftHeld() && hovered != null && current?.Id == hovered.Id && current.Active == hovered.Active &&
+            (!picker.HasPress || picker.Matches(current)))
         {
-            pressed = pane;
+            if (!picker.HasPress) picker.Press(docks, point);
             phase = Phase.WaitingForRelease;
             deadline = Environment.TickCount64 + 2000;
         }
-        else if (captureChanged && pressed == null && Environment.TickCount64 < deadline &&
+        else if (captureChanged && !picker.HasPress && Environment.TickCount64 < deadline &&
                  GetForegroundWindow() == window)
         {
             // Retry on a timer tick, never inside WM_CAPTURECHANGED.
@@ -135,7 +143,7 @@ internal sealed class PanePicker
                 LostFocus(captureChanged: true);
                 return false;
             case RightDown:
-                pressed = null;
+                picker.Cancel();
                 return true;
             case RightUp:
                 Cancel();
@@ -143,12 +151,12 @@ internal sealed class PanePicker
             case Move:
                 return true;
             case LeftDown:
-                pressed = paneAtCursor() ?? Guid.Empty;
-                highlight(pressed);
+                hovered = picker.Press(docks, cursor());
+                highlight(hovered?.Id);
                 return true;
             case LeftUp:
                 // Ignore the release that activated the window.
-                if (pressed != null) Finish(paneAtCursor() == pressed ? pressed : null);
+                if (picker.HasPress) Finish(picker.Release(docks, cursor())?.Id);
                 return true;
             default:
                 return false;

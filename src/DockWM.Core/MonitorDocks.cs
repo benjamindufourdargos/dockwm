@@ -10,6 +10,7 @@ public sealed class MonitorDocks
     public Display[] Screens { get; private set; }=[];
     public PanelNode? this[Display screen] => trees.GetValueOrDefault(screen.Id);
     public IEnumerable<PanelNode> Active => Screens.Select(s=>this[s]).OfType<PanelNode>();
+    public bool HasOccupiedPanes => Active.Any(tree => tree.Leaves.Any(p => p.Active != 0));
     public Display? At(Point point)=>Screens.FirstOrDefault(s=>s.Work.Contains(point));
     public Pane? OccupiedPaneAt(Point point)=>At(point) is {} screen
         ? this[screen]?.Leaves.FirstOrDefault(p=>p.Active!=0 && p.Area.Contains(point)) : null;
