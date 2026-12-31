@@ -130,7 +130,7 @@ After a display change, DockWM waits for Windows to finish restoring positions. 
 
 Selection uses the pane boundaries across connected displays. A floating window over a pane is ignored. The selection click does not reach the app underneath. Releasing over another pane or switching apps cancels the selection.
 
-The taskbar button appears as soon as the meeting app brings DockWM to the foreground, before you choose a pane. It stays available during presentation. Canceling the selection or stopping the presentation hides it. Your meeting app must list the standby window and activate it to start pane selection.
+The taskbar button appears as soon as the meeting app brings DockWM to the foreground, before you choose a pane. It stays available during presentation. Canceling pane selection closes the shared window so the meeting app can end that share. To retry, choose **Share → Window → DockWM – Presentation** again. DockWM creates a fresh standby window for the next attempt. Your meeting app must list the standby window and activate it to start pane selection.
 
 If there are no docked panes when you activate the presentation, **No docked panes available** appears in the center of the screen. Viewers see that message while you build your layout. Dock as many windows as you like, then click the presentation window or its taskbar button to check for panes again. Hover to highlight a pane and click to present it. DockWM never selects the first new pane automatically. Click **×** to return to standby. The same message appears if the last pane closes during capture.
 
