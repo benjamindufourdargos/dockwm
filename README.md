@@ -12,7 +12,9 @@ On an ultrawide monitor, you can also [present one pane in Teams](#present-one-p
 
 ## macOS preview
 
-The [Mac preview](packaging/macos/README.md) targets macOS 14 or later. Choose the Apple silicon or Intel ZIP from the macOS preview workflow. The app includes .NET and requires Accessibility access. [Presenting a pane on Mac](packaging/macos/README.md#present-a-pane) also requires Screen Recording permission. Builds are not notarized. Native interactions and Teams compatibility still need validation. The installer, demo and detailed controls below apply to Windows.
+[Download for Apple silicon](https://github.com/benjamindufourdargos/dockwm/releases/download/v0.1.9/DockWM-macOS-arm64.zip) · [Download for Intel](https://github.com/benjamindufourdargos/dockwm/releases/download/v0.1.9/DockWM-macOS-x64.zip)
+
+The [Mac preview](packaging/macos/README.md) targets macOS 14 or later. The app includes .NET and requires Accessibility access. [Presenting a pane on Mac](packaging/macos/README.md#present-a-pane) also requires Screen Recording permission. Builds are not notarized. Native interactions and Teams compatibility still need validation. The installer, demo and detailed controls below apply to Windows.
 
 ## Install on Windows x64
 
@@ -30,7 +32,7 @@ Append `AUTOSTART=0` to skip automatic startup or `LAUNCH=0` to skip opening Doc
 
 [Code signing policy](docs/code-signing.md) · [Privacy policy](docs/privacy.md)
 
-DockWM has applied for free code signing through [SignPath Foundation](https://signpath.org/). Versions 0.1.0 through 0.1.8 are unsigned. Windows may display an unknown publisher warning. DockWM is not in the public WinGet catalog yet. See [packaging instructions](packaging/README.md) to build the MSI.
+DockWM has applied for free code signing through [SignPath Foundation](https://signpath.org/). Check the [release notes](https://github.com/benjamindufourdargos/dockwm/releases/latest) for signing status. Windows may display an unknown publisher warning for unsigned installers. DockWM is not in the public WinGet catalog yet. See [packaging instructions](packaging/README.md) to build the MSI.
 
 Left-click or right-click the DockWM tray icon to see the running version and edition (MSI or local build) at the top of the menu. Select **View on GitHub** to open the project in your browser.
 

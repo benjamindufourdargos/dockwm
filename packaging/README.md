@@ -45,6 +45,8 @@ Local validation checks the manifests. The release asset must be publicly downlo
 
 The [Windows workflow](../.github/workflows/windows.yml) tests and packages pull requests targeting main, version tags and manual runs. Pushing main and a release tag together triggers only the tag build. In the original repository, pushing a tag matching the project version publishes a stable release with the MSI and its SHA-256 checksum. With `SIGNPATH_ENABLED` unset or set to `false`, the release is explicitly marked unsigned.
 
+When the Mac project version matches the Windows version, the release workflow builds both Mac preview ZIPs from the same commit and waits for Intel and Apple silicon checks. It verifies the bundle versions and publishes each ZIP with its SHA-256 checksum. Use an annotated tag for release notes.
+
 To publish an existing tag that has no release while signing is disabled, open **Actions → Windows MSI → Run workflow** on **main**. Enter the exact tag in `release_tag` and optionally add `release_notes`. The workflow builds the tagged source and verifies its commit again before publication. Leave the tag field empty for a build without publication. Pull requests never publish.
 
 After acceptance, connect the SignPath GitHub App to this repository. Create a submitter with no approval rights. Configure a signing policy that requires manual approval and verifies the repository, workflow and version tag. Use [signpath.xml](signpath.xml) as the default artifact configuration. Check the three paths against the SignPath artifact preview and confirm the certificate subject before enabling production signing.
