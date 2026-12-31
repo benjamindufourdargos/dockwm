@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 // Changing WPF's ShowInTaskbar can hide the window and give it an owner.
 // Only change Explorer's button so pickers can still enumerate the same HWND.

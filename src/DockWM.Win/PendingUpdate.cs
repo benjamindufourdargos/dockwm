@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 // Persist consent immediately. Shutdown can terminate the installer or prevent it starting.
 internal static class PendingUpdate

@@ -6,6 +6,8 @@
     <ApplicationIcon>DockWM.ico</ApplicationIcon>
     <Version>0.1.8</Version>
     <DefineConstants Condition="'$(DockWMMsi)' == 'true'">$(DefineConstants);DOCKWM_MSI</DefineConstants>
+    <AssemblyName>DockWM.App</AssemblyName>
+    <RootNamespace>DockWM.Win</RootNamespace>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>

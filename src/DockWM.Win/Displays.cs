@@ -2,7 +2,7 @@ using DockWM.Core;
 using System.Drawing;
 using System.Runtime.InteropServices;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 internal static partial class Native
 {

@@ -4,7 +4,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Tasks;
-using DockWM.App;
+using DockWM.Win;
 using Xunit;
 
 namespace DockWM.Core.Tests;

@@ -7,9 +7,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using DockWM.Core;
-using static DockWM.App.Native;
+using static DockWM.Win.Native;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 internal sealed partial class Program
 {

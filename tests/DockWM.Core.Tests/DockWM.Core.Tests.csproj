@@ -5,8 +5,8 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/DockWM.App/ReleaseUpdate.cs" Link="ReleaseUpdate.cs" />
-    <Compile Include="../../src/DockWM.App/UpdateInstaller.cs" Link="UpdateInstaller.cs" />
+    <Compile Include="../../src/DockWM.Win/ReleaseUpdate.cs" Link="ReleaseUpdate.cs" />
+    <Compile Include="../../src/DockWM.Win/UpdateInstaller.cs" Link="UpdateInstaller.cs" />
     <ProjectReference Include="../../src/DockWM.Core/DockWM.Core.csproj" />
     <ProjectReference Include="../../src/DockWM.Mac/DockWM.Mac.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

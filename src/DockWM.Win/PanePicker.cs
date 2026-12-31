@@ -1,7 +1,7 @@
 using System.Windows.Threading;
-using static DockWM.App.Native;
+using static DockWM.Win.Native;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 // Owns mouse capture for one pane choice. The caller owns the window and the result.
 internal sealed class PanePicker

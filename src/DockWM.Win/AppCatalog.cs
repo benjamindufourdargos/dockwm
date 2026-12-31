@@ -3,7 +3,7 @@ using System.Text;
 using DockWM.Core;
 using Microsoft.Win32.SafeHandles;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 internal static partial class Native
 {

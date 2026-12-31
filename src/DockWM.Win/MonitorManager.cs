@@ -3,9 +3,9 @@ using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Win32;
-using static DockWM.App.Native;
+using static DockWM.Win.Native;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 internal sealed partial class Program
 {

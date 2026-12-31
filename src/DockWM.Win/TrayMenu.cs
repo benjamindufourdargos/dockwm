@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using Forms=System.Windows.Forms;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 internal sealed record TrayItem(string Text,Action? Run=null,bool Checked=false)
 {

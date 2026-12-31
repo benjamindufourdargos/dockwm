@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Diagnostics;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 internal static class UpdateInstaller
 {

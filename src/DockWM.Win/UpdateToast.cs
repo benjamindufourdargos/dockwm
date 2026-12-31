@@ -4,7 +4,7 @@ using System.Windows.Threading;
 using Windows.Data.Xml.Dom;
 using Windows.UI.Notifications;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 internal sealed class UpdateToast : IDisposable
 {

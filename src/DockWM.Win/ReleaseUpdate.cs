@@ -8,7 +8,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 internal sealed record ReleaseUpdate(Version Version, Uri Url, string Hash)
 {

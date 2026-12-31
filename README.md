@@ -52,7 +52,7 @@ To run the demo from source, you need Windows 11 or Windows 10 version 2004 or l
 Clone or download this repository, open PowerShell in its root directory, and start the four-window demo.
 
 ```powershell
-dotnet run --project src/DockWM.App -- --demo
+dotnet run --project src/DockWM.Win -- --demo
 ```
 
 The demo manages only its four sample windows. **Hold Shift and drag by the title bar.** The blue rectangle shows where the window will land. Release the mouse button first, then Shift.
@@ -71,7 +71,7 @@ Drag the right edge of A. Both panes on the right follow the divider. If a sampl
 Press **Ctrl + C** in the demo console, then run DockWM without the demo flag.
 
 ```powershell
-dotnet run --project src/DockWM.App
+dotnet run --project src/DockWM.Win
 ```
 
 You can dock apps that are already open. To quit, press **Ctrl + C** or click the DockWM tray icon and choose **Quit DockWM**. Your apps stay open. DockWM does not save layouts between sessions.
@@ -173,7 +173,7 @@ To disable automatic startup, press **Win + R**, enter `shell:startup`, and remo
 
 ## Development
 
-[DockWM.Core](src/DockWM.Core/) calculates pane geometry, tab order and size constraints. [DockWM.App](src/DockWM.App/) handles Win32 window events, WPF overlays and presentation capture. [DockWM.Mac](src/DockWM.Mac/) uses the same layout engine with native macOS window controls and capture.
+[DockWM.Core](src/DockWM.Core/) calculates pane geometry, tab order and size constraints. [DockWM.Win](src/DockWM.Win/) handles Win32 window events, WPF overlays and presentation capture. [DockWM.Mac](src/DockWM.Mac/) uses the same layout engine with native macOS window controls and capture.
 
 ```powershell
 dotnet build
@@ -184,10 +184,10 @@ The [unit tests](tests/DockWM.Core.Tests/) exercise the layout engine. Two addit
 
 ```powershell
 # Docking, layout detection, resizing, tabs and simulated reconnect when multiple displays are available
-dotnet run --project src/DockWM.App -- --smoke
+dotnet run --project src/DockWM.Win -- --smoke
 
 # Local capture, tab switching, full occlusion, resizing and source display loss
-dotnet run --project src/DockWM.App -- --test-share
+dotnet run --project src/DockWM.Win -- --test-share
 ```
 
 The second check captures the presentation window through Windows. It verifies the image and resolution while the source shrinks, grows and shrinks again. It does not start a Teams meeting.

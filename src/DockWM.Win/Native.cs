@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Drawing;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 internal static partial class Native
 {

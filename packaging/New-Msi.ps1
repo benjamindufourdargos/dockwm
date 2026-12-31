@@ -75,7 +75,7 @@ New-DockTable MsiShortcutProperty 'MsiShortcutProperty CHAR(72) NOT NULL,Shortcu
 New-DockTable Icon 'Name CHAR(72) NOT NULL,Data OBJECT NOT NULL' Name
 $icon=$wi.CreateRecord(2)
 $icon.StringData(1)='DockWM.ico'
-$icon.SetStream(2,(Resolve-Path "$PSScriptRoot\..\src\DockWM.App\DockWM.ico").Path)
+$icon.SetStream(2,(Resolve-Path "$PSScriptRoot\..\src\DockWM.Win\DockWM.ico").Path)
 $views.Icon.Modify(1,$icon)
 $props=@{
     ARPPRODUCTICON='DockWM.ico'

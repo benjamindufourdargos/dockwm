@@ -4,9 +4,9 @@ using System.Collections.ObjectModel;
 using System.Windows.Interop;
 using System.Windows.Media;
 using DockWM.Core;
-using static DockWM.App.Native;
+using static DockWM.Win.Native;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 internal sealed partial class TabStrip : Window
 {

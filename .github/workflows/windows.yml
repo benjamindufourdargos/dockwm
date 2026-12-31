@@ -59,7 +59,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
-          $version = ([xml](Get-Content src/DockWM.App/DockWM.App.csproj -Raw)).Project.PropertyGroup.Version
+          $version = ([xml](Get-Content src/DockWM.Win/DockWM.Win.csproj -Raw)).Project.PropertyGroup.Version
           if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cne "v$version") {
             throw 'The tag must match the project version.'
           }

@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using Forms=System.Windows.Forms;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 internal sealed class UpdateMenu : IDisposable
 {

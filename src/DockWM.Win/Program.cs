@@ -6,9 +6,9 @@ using System.Windows.Threading;
 using DockWM.Core;
 using Forms = System.Windows.Forms;
 using Rectangle = System.Drawing.Rectangle;
-using static DockWM.App.Native;
+using static DockWM.Win.Native;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 internal sealed partial class Program
 {

@@ -5,7 +5,7 @@ using Windows.Graphics.DirectX;
 using Windows.Graphics.Imaging;
 using WinRT;
 
-namespace DockWM.App;
+namespace DockWM.Win;
 
 // Capture one explicitly selected HWND. Never fall back to the monitor.
 internal sealed class WindowFeed : IDisposable
