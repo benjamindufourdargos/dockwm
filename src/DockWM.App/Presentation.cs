@@ -58,7 +58,8 @@ internal sealed partial class Program
         bool taskbar=false;
         one.Activate();
         var cursor=layout.Area.Location;
-        PreparePresentation(()=>taskbar,()=>cursor);
+        bool leftHeld=false;
+        PreparePresentation(()=>taskbar,()=>cursor,()=>leftHeld);
         var output=presenter!;
         var handle=output.Handle;
         if(!output.Idle || output.IsActive || output.CapturesCursor || !output.IsVisible ||
@@ -79,6 +80,7 @@ internal sealed partial class Program
         // Exercise the real HWND without moving the user's mouse or clicking their apps.
         void Pointer(int message,int x,int y)
         {
+            cursor=new(x,y);
             var origin=new System.Drawing.Point();
             if(!ClientToScreen(handle,ref origin))throw new InvalidOperationException();
             SendMessageW(handle,message,0,((y-origin.Y)<<16)|(ushort)(x-origin.X));
@@ -93,13 +95,16 @@ internal sealed partial class Program
         if(GetCapture()==handle || overlay.IsVisible)return 133;
         docks.Set(screen,null);
         output.Activate();
-        await Task.Delay(200);
+        for(int i=0;i<40 && !output.NoDock;i++)await Task.Delay(25);
         var notice=Bounds(handle);
         var work=WorkArea(notice.Location);
         if(GetCapture()==handle || output.Taskbar.ButtonVisible!=true || !output.NoDock ||
             output.Behind || output.CaptionHeight==0 || output.CapturesCursor ||
             Math.Abs(notice.Left+notice.Right-work.Left-work.Right)>1 ||
-            Math.Abs(notice.Top+notice.Bottom-work.Top-work.Bottom)>1)return 134;
+            Math.Abs(notice.Top+notice.Bottom-work.Top-work.Bottom)>1){
+            Console.WriteLine($"Notice {notice}, work {work}, active {output.IsActive}, no dock {output.NoDock}, button {output.Taskbar.ButtonVisible}");
+            return 134;
+        }
         output.Caption.CloseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Task.Delay(100);
         if(output.NoDock || !output.Behind || output.Taskbar.ButtonVisible!=false || output.Handle!=handle)return 136;
@@ -140,6 +145,17 @@ internal sealed partial class Program
         Pointer(0x202,cx,cy);
         if(GetCapture()==handle || overlay.IsVisible || !output.Idle || output.CapturesCursor ||
             output.Taskbar.ButtonVisible!=false)return 119;
+        one.Activate();
+        output.Activate();
+        await Task.Delay(200);
+        leftHeld=true;
+        SendMessageW(handle,0x1f,0,0);
+        one.Activate();
+        cursor=new(cx-1,cy);
+        leftHeld=false;
+        await Task.Delay(100);
+        if(!output.Idle || output.Taskbar.ButtonVisible!=false)return 140;
+        cursor=new(cx,cy);
         Console.WriteLine("Direct hover highlights panes, dragging across a divider cancels without capture OK");
         docks.Set(screen,layout);
         one.Activate();
@@ -164,10 +180,25 @@ internal sealed partial class Program
         output.Activate();
         await Task.Delay(200);
         Pointer(0x200,cx,cy);
-        Pointer(0x201,cx,cy);
+        // The parked window can report client coordinates outside the highlighted pane.
+        SendMessageW(handle,0x201,0,0);
         Pointer(0x202,cx,cy);
         if(output.PanelId!=id || GetCapture()==handle || overlay.IsVisible || output.Taskbar.ButtonVisible!=true)return 125;
         Console.WriteLine("Direct click selects the pane and releases mouse capture OK");
+        output.Stop();
+        one.Activate();
+        output.Activate();
+        await Task.Delay(200);
+        if(highlightedPane!=id)return 141;
+        leftHeld=true;
+        SendMessageW(handle,0x1f,0,0);
+        one.Activate();
+        await Task.Delay(60);
+        if(!output.Idle || output.Taskbar.ButtonVisible!=true)return 142;
+        leftHeld=false;
+        await Task.Delay(150);
+        if(output.PanelId!=id || overlay.IsVisible || output.Taskbar.ButtonVisible!=true)return 143;
+        Console.WriteLine("Click survives WM_CANCELMODE and focus loss until release OK");
         if(output.Handle!=handle)return 120;
         if(!Frame(handle).IntersectsWith(WorkArea(full.Location)))return 101;
         async Task<bool> WaitFor(nint h,int channel)
@@ -332,10 +363,10 @@ internal sealed partial class Program
         return 0;
     }
 
-    void PreparePresentation(Func<bool> overTaskbar,Func<System.Drawing.Point>? cursor=null)
+    void PreparePresentation(Func<bool> overTaskbar,Func<System.Drawing.Point>? cursor=null,Func<bool>? leftHeld=null)
     {
         presenter=new Presentation(key=>docks.Active.SelectMany(t=>t.Leaves).FirstOrDefault(p=>p.Id==key)?.Active ?? 0,
-            overTaskbar,docks,HighlightSelection,cursor ?? (()=>System.Windows.Forms.Cursor.Position));
+            overTaskbar,docks,HighlightSelection,cursor ?? (()=>System.Windows.Forms.Cursor.Position),leftHeld ?? (()=>Down(1)));
         presenter.ShowStandby();
     }
 }
@@ -397,12 +428,15 @@ internal sealed class Presentation : Window
     internal PresentationTaskbar Taskbar {get;}=new();
     bool choosing;
     long choiceDeadline;
-    Guid? pressed;
+    readonly Func<bool> leftHeld;
+    Guid? hovered,pressed;
+    bool awaitingRelease;
 
     public Presentation(Func<Guid,nint> resolve,Func<bool> overTaskbar,MonitorDocks docks,
-        Action<Guid?> highlight,Func<System.Drawing.Point> cursorPosition)
+        Action<Guid?> highlight,Func<System.Drawing.Point> cursorPosition,Func<bool> leftHeld)
     {
         this.cursorPosition=cursorPosition;
+        this.leftHeld=leftHeld;
         selection.Tick+=(_,_)=>TrackChoice();
         this.docks=docks;
         this.highlight=highlight;
@@ -419,7 +453,7 @@ internal sealed class Presentation : Window
             if(Idle)RequestChoices();
             else if(Behind && restoreOnActivation && overTaskbar())RestorePreview();
         };
-        Deactivated+=(_,_)=>{if(choosing)EndChoice();};
+        Deactivated+=(_,_)=>{if(choosing && !KeepPendingClick())EndChoice();};
         StateChanged+=(_,_)=>{
             if(WindowState==WindowState.Minimized)
                 Dispatcher.InvokeAsync(()=>{if(!closed && WindowState==WindowState.Minimized)SendBehind();});
@@ -464,6 +498,15 @@ internal sealed class Presentation : Window
     // The parked window may receive clicks without the intervening WM_MOUSEMOVE messages.
     void TrackChoice()
     {
+        if(awaitingRelease)
+        {
+            if(closed || !Idle || Down(27) || Down(2) || Environment.TickCount64>=choiceDeadline ||
+                docks.OccupiedPaneAt(cursorPosition())?.Id!=pressed)
+                EndChoice();
+            else if(!leftHeld() && pressed is {} pane)
+                Follow(pane);
+            return;
+        }
         if(!choosing)
         {
             if(closed || !Idle || (GetForegroundWindow()!=Handle && Environment.TickCount64>=choiceDeadline))
@@ -491,14 +534,35 @@ internal sealed class Presentation : Window
             choosing=GetCapture()==Handle;
             if(!choosing)return;
         }
-        if(GetCapture()!=Handle || GetForegroundWindow()!=Handle){EndChoice();return;}
-        highlight(docks.OccupiedPaneAt(cursorPosition())?.Id);
+        if(GetCapture()!=Handle || GetForegroundWindow()!=Handle)
+        {
+            if(!KeepPendingClick())EndChoice();
+            return;
+        }
+        hovered=docks.OccupiedPaneAt(cursorPosition())?.Id;
+        highlight(hovered);
+    }
+
+    // Some pickers take foreground before WM_LBUTTONDOWN reaches the parked window.
+    // Only finish an already held click over the last highlighted pane.
+    bool KeepPendingClick()
+    {
+        if(awaitingRelease)return true;
+        if(!leftHeld() || hovered is not {} pane || (pressed!=null && pressed!=pane) ||
+            docks.OccupiedPaneAt(cursorPosition())?.Id!=pane)return false;
+        pressed=pane;
+        awaitingRelease=true;
+        choiceDeadline=Environment.TickCount64+2000;
+        Console.WriteLine("Pane selection lost focus during click, waiting for release");
+        return true;
     }
 
     void EndChoice(bool presenting=false)
     {
         if(!selection.IsEnabled)return;
         selection.Stop();
+        awaitingRelease=false;
+        hovered=null;
         if(choosing)
         {
             choosing=false;
@@ -509,12 +573,14 @@ internal sealed class Presentation : Window
         if(!presenting && !closed && Idle)Taskbar.SetVisible(Handle,false);
     }
 
-    bool PickPane(int message,nint param)
+    bool PickPane(int message)
     {
         const int Move=0x200,LeftDown=0x201,LeftUp=0x202,RightDown=0x204,RightUp=0x205,
             CancelMode=0x1f,CaptureChanged=0x215;
         if(message is CancelMode or CaptureChanged)
         {
+            if(KeepPendingClick())return false;
+            hovered=null;
             // A picker can release the mouse after handing us the foreground.
             // Retry on the next timer tick, never during WM_CAPTURECHANGED.
             if(pressed==null && Environment.TickCount64<choiceDeadline && GetForegroundWindow()==Handle)
@@ -529,11 +595,11 @@ internal sealed class Presentation : Window
         if(message==RightUp){EndChoice();return true;}
         if(message==Move)return true;
         if(message is not (LeftDown or LeftUp))return false;
-        // Captured mouse messages use signed coordinates relative to the parked window.
-        var point=new System.Drawing.Point((short)param,(short)(param>>16));
-        var id=ClientToScreen(Handle,ref point) ? docks.OccupiedPaneAt(point)?.Id : null;
+        // Match the highlight regardless of the parked window position.
+        var id=docks.OccupiedPaneAt(cursorPosition())?.Id;
         if(message==LeftUp)
         {
+            Console.WriteLine($"Pane click: pressed={pressed}, released={id}");
             if(pressed==null)return true; // Ignore the release that activated DockWM.
             var start=pressed;
             if(id is {} pane && pane==start)Follow(pane);
@@ -574,7 +640,9 @@ internal sealed class Presentation : Window
         {
             Dispatcher.InvokeAsync(()=>{if(!closed && Idle && !NoDock && !selection.IsEnabled)Taskbar.SetVisible(Handle,false);});
         }
-        if(choosing && PickPane(message,lParam)){handled=true;return 0;}
+        if(choosing && message is 0x201 or 0x202 or 0x215 or 0x1f)
+            Console.WriteLine($"Pane selection WM 0x{message:X}, foreground={GetForegroundWindow()==Handle}, capture={GetCapture()==Handle}");
+        if(choosing && PickPane(message)){handled=true;return 0;}
         const int WmGetMinMaxInfo=0x24;
         if(message==WmGetMinMaxInfo && !requestedOuter.IsEmpty)
         {
