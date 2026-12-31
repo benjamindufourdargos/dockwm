@@ -1,3 +1,20 @@
+#include "../../src/DockWM.Mac/DockMac.m"
+
+static NSArray<NSWindow *> *testSources;
+
+@interface SamplePresenter : Presenter
+@end
+
+@implementation SamplePresenter
+- (SCWindow *)sourceIn:(NSArray<SCWindow *> *)candidates {
+    NSWindow *source = testSources[self.source-1];
+    for (SCWindow *w in candidates)
+        if (w.windowID == source.windowNumber && w.owningApplication.processID ==
+            NSProcessInfo.processInfo.processIdentifier) return w;
+    return nil;
+}
+@end
+
 // Interactive double capture. Only windows created in this process are eligible.
 static NSWindow *cover;
 static NSInteger standbyNumber;
@@ -12,7 +29,7 @@ static NSWindow *sampleWindow(NSString *title, NSColor *color, NSRect r) {
 }
 
 static void testFailure(const char *reason) {
-    fprintf(stderr,"DockWM --test-share: %s\n",reason);
+    fprintf(stderr,"DockWM capture test: %s\n",reason);
     exit(1);
 }
 
@@ -70,11 +87,11 @@ static void testStep(int step) {
     });
 }
 
-void testShare(void) {
+int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
-        sharing = [Presenter new];
+        sharing = [SamplePresenter new];
         NSRect r = cocoa((Box){100,100,480,260});
         testSources = @[sampleWindow(@"Red",NSColor.redColor,r),sampleWindow(@"Blue",NSColor.blueColor,r)];
         cover = sampleWindow(@"Cover",NSColor.greenColor,NSInsetRect(r,-60,-60));
@@ -86,5 +103,6 @@ void testShare(void) {
             testFailure("Timeout");
         });
         [NSApp run];
+        return 1;
     }
 }

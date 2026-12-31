@@ -1,8 +1,12 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/DockWM.Core/DockWM.Core.csproj" />
     <Project Path="src/DockWM.Win/DockWM.Win.csproj" />
     <Project Path="src/DockWM.Mac/DockWM.Mac.csproj" />
   </Folder>
-  <Project Path="src/DockWM.Core/DockWM.Core.csproj" />
-  <Project Path="tests/DockWM.Core.Tests/DockWM.Core.Tests.csproj" />
+  <Folder Name="/tests/">
+    <Project Path="tests/DockWM.Core.Tests/DockWM.Core.Tests.csproj" />
+    <Project Path="tests/DockWM.Win.Tests/DockWM.Win.Tests.csproj" />
+    <Project Path="tests/DockWM.Mac.Tests/DockWM.Mac.Tests.csproj" />
+  </Folder>
 </Solution>

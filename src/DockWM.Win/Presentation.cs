@@ -11,34 +11,31 @@ using static DockWM.Win.Native;
 
 namespace DockWM.Win;
 
-internal sealed partial class Program
+internal partial class Program
 {
-    Presentation? presenter;
-    Guid? highlightedPane;
+    internal Presentation? presenter;
+    internal Guid? highlightedPane;
 
     void HighlightPane(Guid id)
     {
-        if(moving!=0 || floating!=null)return;
+        if(moving!=0 || desktop.DraggingStack)return;
         var pane=docks.Active.SelectMany(t=>t.Leaves).FirstOrDefault(p=>p.Id==id);
         highlightedPane=pane?.Id;
         Render(pane?.Area ?? default,presentation:true);
     }
 
-    void HighlightSelection(Guid? id)
+    internal void HighlightSelection(Guid? id)
     {
         if(id is {} pane){HighlightPane(pane);return;}
         if(highlightedPane==null)return;
         highlightedPane=null;
-        if(moving==0 && floating==null)Render(default);
+        if(moving==0 && !desktop.DraggingStack)Render(default);
     }
 
-    TrayItem? StopPresentationItem()=>presenter is {Idle:false} or {NoDock:true}
+    internal TrayItem? StopPresentationItem()=>presenter is {Idle:false} or {NoDock:true}
         ? new("Stop presenting",presenter.Stop) : null;
 
-    [DllImport("user32.dll")]
-    internal static extern nint SendMessageW(nint window,int message,nint param,nint data);
-
-    void PreparePresentation(Func<bool> overTaskbar,Func<System.Drawing.Point>? cursor=null,Func<bool>? leftHeld=null)
+    internal void PreparePresentation(Func<bool> overTaskbar,Func<System.Drawing.Point>? cursor=null,Func<bool>? leftHeld=null)
     {
         presenter=new Presentation(overTaskbar,docks,HighlightSelection,cursor ?? (()=>System.Windows.Forms.Cursor.Position),leftHeld ?? (()=>Down(1)));
         presenter.SelectionCancelled+=()=>PreparePresentation(overTaskbar,cursor,leftHeld);
@@ -66,7 +63,7 @@ internal sealed class Presentation : Window
         HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
     readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromMilliseconds(66)};
     readonly DispatcherTimer hover=new(){Interval=TimeSpan.FromMilliseconds(80)};
-    long hideCaptionAt;
+    readonly PresentationLayout layout = new();
     WindowFeed? feed;
     WriteableBitmap? pixels;
     byte[] buffer=[];
@@ -93,18 +90,11 @@ internal sealed class Presentation : Window
     internal PresentationCaption Caption {get;}=new();
     internal int CaptionHeight=>Caption.IsVisible ? (int)Caption.Height : 0;
     internal System.Drawing.Size VideoSize=>ClientSize(Handle);
-    internal bool IsNativeSize()=>pixels!=null && VideoSize==new System.Drawing.Size(pixels.PixelWidth,pixels.PixelHeight);
-    internal byte[] CenterPixel()
-    {
-        if(pixels==null)return [];
-        byte[] sample=new byte[4];
-        pixels.CopyPixels(new Int32Rect(pixels.PixelWidth/2,pixels.PixelHeight/2,1,1),sample,4,0);
-        return sample;
-    }
+    internal WriteableBitmap? FramePixels=>pixels;
 
     readonly Func<bool> overTaskbar;
 
-    readonly MonitorDocks docks;
+    internal readonly MonitorDocks docks;
     readonly WindowsPanePicker picker;
     internal PresentationTaskbar Taskbar {get;}=new();
 
@@ -208,14 +198,12 @@ internal sealed class Presentation : Window
     internal void UpdateCaption(bool over,long now)
     {
         if(Behind)return;
-        if(over)hideCaptionAt=now+500;
-        else if(now<hideCaptionAt)return;
-        SetCaption(over);
+        SetCaption(layout.CaptionVisible(over,now));
     }
 
     void SetCaption(bool visible)=>Caption.Visibility=visible ? Visibility.Visible : Visibility.Collapsed;
 
-    bool positioned;
+
     System.Drawing.Size requestedOuter;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -278,8 +266,7 @@ internal sealed class Presentation : Window
         var video=VideoSize;
         Behind=false;
         SetCaption(true);
-        hideCaptionAt=Environment.TickCount64+1500;
-        positioned=false;
+        layout.Restore(Environment.TickCount64);
         SizeOutput(video.Width,video.Height);
     }
 
@@ -306,23 +293,10 @@ internal sealed class Presentation : Window
         int h=height+outer.Height-client.Height;
         var source=SourceHandle;
         var work=WorkArea(source!=0 ? Frame(source).Location : outer.Location);
-        int x=outer.Left,y=outer.Top;
-        if(!work.IsEmpty && (Behind || !positioned))
-        {
-            x=work.Left+Math.Max(0,(work.Width-w)/2);
-            // Leave one row on the monitor for window pickers that filter off-screen windows.
-            y=Behind ? work.Bottom-1 : NoDock ? work.Top+Math.Max(0,(work.Height-h)/2) :
-                Math.Max(work.Top,work.Bottom-h);
-            positioned=true;
-        }
-        else if(!work.IsEmpty)
-        {
-            x=Math.Clamp(x,work.Left,Math.Max(work.Left,work.Right-w));
-            y=Math.Clamp(y,work.Top,Math.Max(work.Top,work.Bottom-CaptionHeight));
-        }
         requestedOuter=new(w,h);
+        var position=layout.Position(work,outer.Location,requestedOuter,CaptionHeight,Behind,NoDock);
         // A new capture size must not change the user's window order or focus.
-        SetWindowPos(Handle,0,x,y,w,h,0x214);
+        SetWindowPos(Handle,0,position.X,position.Y,w,h,0x214);
     }
 
     void ShowNoDock()
@@ -338,7 +312,7 @@ internal sealed class Presentation : Window
         Caption.MinimizeButton.Visibility=Visibility.Collapsed;
         SetCaption(true);
         Behind=false;
-        positioned=false;
+        layout.Reset();
         SizeOutput(800,450);
     }
 

@@ -1,3 +1,4 @@
+using DockWM.Core;
 using System.Diagnostics;
 using System.Windows;
 using Forms=System.Windows.Forms;
@@ -13,7 +14,7 @@ internal sealed class UpdateMenu : IDisposable
     readonly CancellationTokenSource stop=new();
     readonly Version current=typeof(Program).Assembly.GetName().Version!;
     readonly Action quit;
-    ReleaseUpdate? ready;
+    ReleaseAsset? ready;
     string? path;
     UpdateToast? toast;
     bool busy;

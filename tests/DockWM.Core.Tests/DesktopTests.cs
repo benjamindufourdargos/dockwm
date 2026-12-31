@@ -1,10 +1,9 @@
 using System.Collections.Generic;
 using System.Drawing;
 using DockWM.Core;
-using DockWM.Mac;
 using Xunit;
 
-public class MacDesktopTests : IWindows
+public class DesktopTests : IWindows
 {
     static readonly Rectangle Work = new(-1200, 25, 1200, 800);
     readonly Dictionary<nint, Rectangle> frames = new();
@@ -13,7 +12,7 @@ public class MacDesktopTests : IWindows
     int delayWrites, writes;
     static readonly Display Left = new("A","Left",Work,96);
     static readonly Display Right = new("B","Right",new(0,0,1200,800),192);
-    public MacDesktopTests()
+    public DesktopTests()
     {
         desktop = new(this);
         desktop.Displays([Left],() => []);
@@ -36,6 +35,50 @@ public class MacDesktopTests : IWindows
         desktop.Track(frames[id], new(x,y), true, true, 0);
         desktop.VerifyDrop(40);
         desktop.VerifyDrop(350);
+    }
+
+    [Fact]
+    public void SampledDragUsesShiftAndCursorAtNativeRelease()
+    {
+        Rectangle preview = default;
+        var center = new Point(-600,425);
+        frames[1] = new(0,0,500,500);
+        desktop.PollPointer(true,false,new(-800,100),0,_=>1,r=>preview=r);
+        frames[1] = new(-900,200,500,500);
+        desktop.PollPointer(true,true,center,10,_=>1,r=>preview=r);
+        Assert.Equal(Work,preview);
+        desktop.MouseUp(true,center);
+        desktop.PollPointer(false,false,new(300,400),15,_=>1,r=>preview=r);
+        desktop.VerifyDrop(55);
+        Assert.Equal(Work,desktop.Docks[Left]!.Find(1)!.Area);
+        Assert.False(desktop.PointerDown);
+    }
+    [Fact]
+    public void RestoredFloatingWindowCanStillFillTheDesktopDuringTheSameDrag()
+    {
+        desktop.Begin(1,Work);
+        var center = new Point(-600,425);
+        var restored = new Rectangle(-900,300,600,400);
+        desktop.Track(restored,center,true,false);
+        frames[1] = restored with { X = -850 };
+        Assert.Equal(Work,desktop.Track(frames[1],center,true,false));
+        desktop.Track(frames[1],center,true,true,0);
+        desktop.VerifyDrop(40);
+        Assert.Equal(Work,desktop.Docks[Left]!.Find(1)!.Area);
+    }
+
+    [Fact]
+    public void DraggingAMaximizedDockRestoresTheWholeDesktopTarget()
+    {
+        desktop.Docks.Set(Left,new Pane(Work,[1],1));
+        desktop.Begin(1,Work,maximized:true);
+        frames[1] = new(-900,300,600,400);
+        var center = new Point(-600,425);
+        Assert.Equal(Work,desktop.Track(frames[1],center,true,false));
+        Assert.Null(desktop.Docks[Left]);
+        desktop.Track(frames[1],center,true,true,0);
+        desktop.VerifyDrop(40);
+        Assert.Equal(Work,frames[1]);
     }
 
     [Fact]
@@ -86,10 +129,10 @@ public class MacDesktopTests : IWindows
     {
         Drop(1,-600);
         Drop(2,-600);
-        desktop.Tab(2,0);
+        desktop.MoveTab(2,0);
         Assert.Equal(new nint[]{2,1},desktop.Docks[Left]!.Find(1)!.Tabs);
         Assert.Equal(2,desktop.Docks[Left].Find(1)!.Active);
-        desktop.Tab(1,-1);
+        desktop.SelectTab(1,true);
         Assert.Equal(1,raised);
         Assert.Equal(1,desktop.Docks[Left].Find(2)!.Active);
         desktop.Forget(1);
@@ -107,6 +150,9 @@ public class MacDesktopTests : IWindows
         var original = desktop.Docks[Left];
         Assert.True(desktop.BeginStack(1));
         Assert.Equal(Work,frames[3]);
+        desktop.FloatStack(new(600,400),new(50,20));
+        Assert.Equal(new Point(550,380),frames[1].Location);
+        Assert.Equal(frames[1],frames[2]);
         Assert.Equal(Right.Work,desktop.MoveStack(new(600,400),false,false,(_,_) => Assert.Fail()));
         desktop.MoveStack(default,true,false,(_,_) => Assert.Fail());
         Assert.Same(original,desktop.Docks[Left]);
@@ -147,25 +193,134 @@ public class MacDesktopTests : IWindows
         Assert.Equal(Work,desktop.Docks[Left]!.Find(1)!.Area);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void EventWinsOverLaterModifierAndPointerSamples(bool shift)
+    [Fact]
+    public void NativeReleaseCanDisplaceAnAlreadyAlignedWindow()
     {
-        var release = new MouseRelease();
-        Assert.Null(release.Read(false,!shift,Point.Empty,100));
-        release.Capture(shift,new(-950,50));
-        Assert.Equal(new Release(shift,new(-950,50),true),release.Read(false,!shift,Point.Empty,116));
-        Assert.Null(release.Read(true,true,Point.Empty,130));
+        desktop.Begin(1,new(0,0,500,500));
+        frames[1] = Work;
+        desktop.Track(Work,new(-600,400),true,true,0);
+        Assert.Equal(0,writes);
+        frames[1] = Work with { X = -1100 };
+        desktop.VerifyDrop(120);
+        Assert.True(desktop.Settling);
+        Assert.Equal(Work,frames[1]);
+        desktop.VerifyDrop(160);
+        Assert.True(desktop.Docks.Contains(1));
     }
 
     [Fact]
-    public void MissingEventUsesFirstButtonUpSampleOnly()
+    public void ReleasingOnAnotherZoneDoesNotApplyAnUnseenPlan()
     {
-        var release = new MouseRelease();
-        Assert.Null(release.Read(false,false,new(-800,100),0));
-        Assert.Null(release.Read(false,true,Point.Empty,16));
-        Assert.Equal(new Release(false,new(-800,100),false),release.Read(false,true,Point.Empty,32));
+        desktop.Begin(1,new(0,0,500,500));
+        frames[1] = new(-900,200,500,500);
+        Assert.NotNull(desktop.Track(frames[1],new(-1190,400),true,false));
+        desktop.Track(frames[1],new(-600,400),true,true,0);
+        Assert.False(desktop.Settling);
+        Assert.Equal(0,writes);
+    }
+
+    [Fact]
+    public void ChangingDpiWhileDraggingDoesNotResizeTheOldDock()
+    {
+        desktop.Displays([Left,Right],() => []);
+        Drop(1,-1190);
+        Drop(2,-300);
+        desktop.Begin(1,frames[1]);
+        frames[1] = new(100,50,900,700);
+        Assert.Equal(Right.Work,desktop.Track(frames[1],new(600,400),true,false));
+        Assert.Equal(Work,frames[2]);
+        desktop.Track(frames[1],new(600,400),true,true,0);
+        desktop.VerifyDrop(40);
+        Assert.Equal(1,desktop.Docks[Right]!.Find(1)!.Active);
+    }
+
+    [Fact]
+    public void NewerLayoutWinsWhileNativePlacementSettles()
+    {
+        StartDelayedDrop();
+        var replacement = new Pane(Work,[2],2);
+        desktop.Docks.Set(Left,replacement);
+        desktop.VerifyDrop(40);
+        Assert.False(desktop.Settling);
+        Assert.Same(replacement,desktop.Docks[Left]);
+        Assert.Equal(0,raised);
+    }
+
+    [Fact]
+    public void DropWaitsForConfirmationBeforeRaisingTheSource()
+    {
+        StartDelayedDrop();
+        desktop.VerifyDrop(39);
+        Assert.True(desktop.Settling);
+        Assert.Equal(0,raised);
+        desktop.VerifyDrop(40);
+        Assert.False(desktop.Settling);
+        Assert.Equal(1,raised);
+        Assert.Equal(1,writes);
+    }
+
+    [Fact]
+    public void ReopenedWindowWaitsForItsFrameAndOnlyMovesItself()
+    {
+        Drop(1,-600);
+        frames[2] = Rectangle.Inflate(Work,-10,-10);
+        desktop.WindowOpened(2,0);
+        int before = writes;
+        Assert.False(desktop.CheckOpenings(349,_ => true,2,null));
+        Assert.True(desktop.CheckOpenings(350,_ => true,2,null));
+        Assert.False(desktop.CheckingOpenings);
+        Assert.Equal(before+1,writes);
+        Assert.Equal(Work,frames[2]);
+        Assert.Equal(2,desktop.Docks[Left]!.Find(1)!.Active);
+    }
+
+    [Fact]
+    public void OpeningCannotReplaceTheSharedTab()
+    {
+        Drop(1,-600);
+        frames[2] = Work;
+        desktop.WindowOpened(2,0);
+        var shared = desktop.Docks[Left]!.Find(1)!.Id;
+        Assert.False(desktop.CheckOpenings(2000,_ => true,2,shared));
+        Assert.False(desktop.CheckingOpenings);
+        Assert.False(desktop.Docks.Contains(2));
+    }
+
+    [Fact]
+    public void DisplayRecoveryExcludesManualMovesAndUsesTheFirstSnapshot()
+    {
+        Drop(1,-600);
+        desktop.BeforeDisplayChange(() => [],0);
+        desktop.BeforeDisplayChange(() => throw new System.Exception("Duplicate scan"),0);
+        frames[2] = frames[3] = Work;
+        desktop.Begin(2,Work);
+        Assert.True(desktop.AfterDisplayChange(() => [(2,Work),(3,Work)],3,null));
+        Assert.False(desktop.Docks.Contains(2));
+        Assert.True(desktop.Docks.Contains(3));
+    }
+
+    [Fact]
+    public void NativeTabDropUsesTheDraggedEdgeAndPreservesSelection()
+    {
+        desktop.Docks.Set(Left,new Pane(Work,[1,2,3],2));
+        desktop.DropTab(1,151,100);
+        Assert.Equal(new nint[]{2,1,3},desktop.Docks[Left]!.Find(1)!.Tabs);
+        desktop.DropTab(1,155,100);
+        Assert.Equal(new nint[]{2,3,1},desktop.Docks[Left]!.Find(1)!.Tabs);
+        Assert.Equal(2,desktop.Docks[Left]!.Find(1)!.Active);
+        Assert.Equal(0,raised);
+    }
+
+    [Fact]
+    public void RetryDetectsOnlyNewScreensAndCanRepairExistingOnes()
+    {
+        Drop(1,-600);
+        desktop.Displays([Left,Right],() => [],retry:true);
+        frames[1] = Rectangle.Inflate(Work,-10,-10);
+        frames[2] = Right.Work;
+        Assert.True(desktop.Displays([Left,Right],() => [(2,Right.Work)],repair:true));
+        Assert.Equal(Work,frames[1]);
+        Assert.Equal(2,desktop.Docks[Right]!.Find(2)!.Active);
     }
 
     private void StartDelayedDrop()

@@ -1,3 +1,4 @@
+using DockWM.Core;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Threading;
@@ -56,7 +57,7 @@ internal sealed class UpdateToast : IDisposable
             var dispatcher=Dispatcher.CurrentDispatcher;
             var xml=new XmlDocument();
             xml.LoadXml($"""
-                <toast activationType="protocol" launch="https://github.com/{ReleaseUpdate.Repository}/releases/tag/v{version}">
+                <toast activationType="protocol" launch="https://github.com/{ReleaseAsset.Repository}/releases/tag/v{version}">
                   <visual><binding template="ToastGeneric">
                     <text>DockWM {version} is ready</text>
                     <text>Updating now reopens DockWM and clears your dock layout. You can also update when DockWM closes.</text>

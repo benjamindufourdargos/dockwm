@@ -10,6 +10,39 @@ public static class WindowFit
         Math.Abs(actual.Left-wanted.Left)<=2 && Math.Abs(actual.Top-wanted.Top)<=2 &&
         Math.Abs(actual.Right-wanted.Right)<=2 && Math.Abs(actual.Bottom-wanted.Bottom)<=2;
 
+    // Retry only affected windows. A size enforced by one application can
+    // change the targets of its neighbors on the next pass.
+    public static PanelNode? Place(PanelNode tree, PanelNode? previous, nint skip,
+        PanelNode? resizeOrigin, Func<nint, Rectangle, bool, Rectangle?> measure)
+    {
+        var limits = new Dictionary<nint,Size>();
+        var touched = new HashSet<nint>();
+        var next = tree;
+        for (int pass = 0; pass < 4; pass++)
+        {
+            bool complete = true;
+            foreach (var pane in next.Leaves)
+            foreach (var id in pane.Tabs)
+            {
+                var wanted = pane.Content;
+                if (id == skip || (!touched.Contains(id) && previous?.Find(id)?.Content == wanted)) continue;
+                touched.Add(id);
+                if (measure(id,wanted,pass == 0 && skip == 0) is not {} actual) return null;
+                if (Close(actual,wanted)) continue;
+                complete = false;
+                var min = limits.GetValueOrDefault(id);
+                if (actual.Width > wanted.Width) min.Width = Math.Max(min.Width,actual.Width);
+                if (actual.Height > wanted.Height) min.Height = Math.Max(min.Height,actual.Height);
+                limits[id] = min;
+            }
+            if (complete) return next;
+            var adjusted = resizeOrigin == null ? Resolve(tree,limits) : ResolveResize(resizeOrigin,tree,limits);
+            if (adjusted == null) return null;
+            next = adjusted;
+        }
+        return null;
+    }
+
     // During a drag, give a constrained pane space back only on the edge
     // that moved. Replaying that edge also updates every pane along it.
     public static PanelNode? ResolveResize(PanelNode before,PanelNode next,IReadOnlyDictionary<nint,Size> limits)

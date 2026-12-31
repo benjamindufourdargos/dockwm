@@ -68,7 +68,7 @@ internal sealed partial class TabStrip : Window
     Pane? suspended;
     bool checkAfterShow;
     System.Drawing.Rectangle paneArea;
-    long revealAt,hideAt;
+    readonly TabHover tabHover=new();
     internal const int HintPixels=5;
     const int TransparentStyle=0x20; // WS_EX_TRANSPARENT on the layered strip
     internal bool Folded { get; private set; }
@@ -76,19 +76,18 @@ internal sealed partial class TabStrip : Window
     int originalIndex;
     double grabOffset;
     readonly TranslateTransform dragOffset=new();
-    double[] slots=[];
+    TabDrag? drag;
     TabItem? lifted;
     nint pressed;
     Point start;
-    bool dragging;
-    readonly Action<nint,System.Drawing.Point?,bool> movePane;
+    readonly Action<nint,System.Drawing.Point?,System.Drawing.Point?> movePane;
     nint grabbed;
     System.Drawing.Point anchor;
     System.Drawing.Point? lastPointer;
     internal bool MovingPane=>grabbed!=0;
 
     public TabStrip(TabNames names,Action<nint> onSelect,Action<nint,int> onMove,
-        Action<nint,System.Drawing.Point?,bool> onMovePane)
+        Action<nint,System.Drawing.Point?,System.Drawing.Point?> onMovePane)
     {
         this.names=names;
         select=onSelect;
@@ -144,7 +143,7 @@ internal sealed partial class TabStrip : Window
         EndRename(false);
         CancelGesture();
         active=0;
-        revealAt=0;
+        tabHover.Reset();
         Hide();
     }
 
@@ -228,11 +227,7 @@ internal sealed partial class TabStrip : Window
                Math.Abs(floating.Y-paneArea.Y)<SystemParameters.MinimumVerticalDragDistance*dpi.DpiScaleY)return;
         }
         lastPointer=cursor;
-        foreach(var item in items)
-        {
-            var h=(nint)item.Tag;
-            if(!IsIconic(h) && !IsZoomed(h))Place(h,floating);
-        }
+        movePane(grabbed,cursor,anchor);
         if(first)
         {
             // Never insert an app relative to a topmost strip. That would
@@ -244,7 +239,7 @@ internal sealed partial class TabStrip : Window
         }
         SetWindowPos(handle,0,floating.Left,floating.Top,0,0,0x211);
         Width=floating.Width/VisualTreeHelper.GetDpi(this).DpiScaleX;
-        movePane(grabbed,cursor,false);
+
     }
 
     void EndPaneDrag(System.Drawing.Point? cursor)
@@ -255,7 +250,7 @@ internal sealed partial class TabStrip : Window
         lastPointer=null;
         ToolTipService.SetIsEnabled(grip,true);
         if(IsMouseCaptured)ReleaseMouseCapture();
-        movePane(h,cursor,true);
+        movePane(h,cursor,null);
     }
 
     internal void UpdateHover(System.Drawing.Point cursor,bool buttonDown,long now,bool shift=false)
@@ -274,26 +269,15 @@ internal sealed partial class TabStrip : Window
             ? Visibility.Visible : Visibility.Collapsed;
         bool shortcut=shift && !buttonDown;
         int height=Folded ? 6 : Native.Bounds(handle).Height;
-        if(shortcut)height=Math.Max(height,120);
-        bool inside=paneArea.Contains(cursor) && cursor.Y<paneArea.Top+height;
+        bool inside=TabHover.Hit(paneArea,cursor,height,shortcut);
         var root=inside ? GetAncestor(WindowFromPoint(cursor),2) : 0;
         bool over=root==handle || root==active;
-        if(IsMouseCaptured || (!Folded && over))
+        if(!tabHover.Show(now,!Folded,over,buttonDown,shortcut,IsMouseCaptured))
         {
-            hideAt=now+300;
+            Fold(true);
             return;
         }
-        if(!over || buttonDown)
-        {
-            revealAt=0;
-            if(now>=hideAt)Fold(true);
-            return;
-        }
-        if(revealAt==0)revealAt=now+150;
-        if((!shortcut && now<revealAt) || IsIconic(active) ||
-           (IsZoomed(active) && !WindowFit.Close(Frame(active),paneArea)))return;
-        revealAt=0;
-        hideAt=now+300;
+        if(!Folded || IsIconic(active) || (IsZoomed(active) && !WindowFit.Close(Frame(active),paneArea)))return;
         Fold(false);
         grip.Visibility=shortcut ? Visibility.Visible : Visibility.Collapsed;
         Present(true);
@@ -323,22 +307,12 @@ internal sealed partial class TabStrip : Window
     internal void Track(Point point)
     {
         if(pressed==0 || row.ActualWidth<=0)return;
-        if(!dragging)
+        if(drag==null)
         {
             if(Math.Abs(point.X-start.X)<SystemParameters.MinimumHorizontalDragDistance &&
                Math.Abs(point.Y-start.Y)<SystemParameters.MinimumVerticalDragDistance)return;
-            dragging=true;
+            drag=new TabDrag(items.Select(item=>item.ActualWidth),originalIndex,grabOffset);
             lifted=items[originalIndex];
-            // Snapshot insertion positions with the dragged tab removed. Reordering cannot
-            // shift the thresholds under a stationary pointer.
-            slots=new double[items.Count];
-            int slot=0;
-            foreach(var item in items)
-            {
-                if(item==lifted)continue;
-                slots[slot+1]=slots[slot]+item.ActualWidth;
-                slot++;
-            }
             lifted.RenderTransform=dragOffset;
             Panel.SetZIndex(lifted,int.MaxValue);
             ToolTipService.SetIsEnabled(lifted,false);
@@ -347,15 +321,10 @@ internal sealed partial class TabStrip : Window
         var tab=lifted!;
         var panel=(FrameworkElement)VisualTreeHelper.GetParent(tab);
         var pointer=row.TranslatePoint(point,panel);
-        double left=Math.Clamp(pointer.X-grabOffset,0,slots[^1]);
-        int source=items.IndexOf(tab);
-        int target=source;
-        // A small dead zone avoids swapping back on the next jittery mouse event.
-        while(target+1<slots.Length && left>(slots[target]+slots[target+1])/2+2)target++;
-        while(target>0 && left<(slots[target-1]+slots[target])/2-2)target--;
-        if(target!=source)
+        double left=drag.Track(pointer.X);
+        if(drag.Target!=items.IndexOf(tab))
         {
-            ShiftTo(target);
+            ShiftTo(drag.Target);
             row.UpdateLayout();
         }
         // Visual offset excludes the transform applied on the previous mouse event.
@@ -376,14 +345,14 @@ internal sealed partial class TabStrip : Window
         if(h==0)return;
         if(!Inside(point)){CancelGesture();return;}
         Track(point);
-        bool click=!dragging;
+        bool click=drag==null;
         ResetGesture();
         if(click)select(h);
     }
 
     void CancelGesture()
     {
-        if(dragging)ShiftTo(originalIndex);
+        if(drag!=null)ShiftTo(drag.Original);
         ResetGesture();
     }
 
@@ -391,7 +360,7 @@ internal sealed partial class TabStrip : Window
     {
         EndPaneDrag(null);
         pressed=0;
-        dragging=false;
+        drag=null;
         if(lifted!=null)
         {
             dragOffset.X=0;
@@ -436,7 +405,7 @@ internal sealed partial class TabStrip : Window
         tab.Header=names.Get(h) ?? Native.AppName(h);
         tab.HeaderTemplate=(DataTemplate)Resources["TabLabel"];
         ToolTipService.SetIsEnabled(tab,true);
-        hideAt=Environment.TickCount64+1200;
+        tabHover.KeepOpen(Environment.TickCount64);
     }
 
     public void ShowPane(Pane pane)
@@ -447,8 +416,7 @@ internal sealed partial class TabStrip : Window
         if(changed)
         {
             Fold(false);
-            hideAt=Environment.TickCount64+1200;
-            revealAt=0;
+            tabHover.KeepOpen(Environment.TickCount64);
             ResetGesture();
             active=0;
             items.Clear();

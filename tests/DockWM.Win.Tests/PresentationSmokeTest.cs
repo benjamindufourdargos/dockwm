@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Windows;
 using System.Windows.Controls;
@@ -8,8 +9,11 @@ using static DockWM.Win.Native;
 
 namespace DockWM.Win;
 
-internal sealed partial class Program
+internal sealed partial class DesktopScenario
 {
+    [DllImport("user32.dll")]
+    internal static extern nint SendMessageW(nint window,int message,nint param,nint data);
+
     async Task<int> TestPresentation(nint a,nint b)
     {
         Window SampleWindow(nint h)=>(Window)HwndSource.FromHwnd(h)!.RootVisual;
@@ -351,5 +355,17 @@ internal sealed partial class Program
             output.Taskbar.ButtonVisible!=false)return 117;
         Console.WriteLine("Taskbar button added during presentation and removed on stop with the same window OK");
         return 0;
+    }
+}
+
+internal static class FrameChecks
+{
+    internal static bool IsNativeSize(this Presentation output)=>output.FramePixels!=null && output.VideoSize==new System.Drawing.Size(output.FramePixels.PixelWidth,output.FramePixels.PixelHeight);
+    internal static byte[] CenterPixel(this Presentation output)
+    {
+        if(output.FramePixels==null)return [];
+        byte[] sample=new byte[4];
+        output.FramePixels.CopyPixels(new Int32Rect(output.FramePixels.PixelWidth/2,output.FramePixels.PixelHeight/2,1,1),sample,4,0);
+        return sample;
     }
 }

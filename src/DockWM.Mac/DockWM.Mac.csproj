@@ -8,6 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DockWM.Core/DockWM.Core.csproj" />
-    <InternalsVisibleTo Include="DockWM.Core.Tests" />
+    <InternalsVisibleTo Include="DockWM.Mac.Tests" />
   </ItemGroup>
 </Project>

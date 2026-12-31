@@ -10,22 +10,21 @@ using static DockWM.Win.Native;
 
 namespace DockWM.Win;
 
-internal sealed partial class Program
+internal partial class Program
 {
-    readonly Application app = new(){ShutdownMode=ShutdownMode.OnExplicitShutdown};
+    internal readonly Application app = new(){ShutdownMode=ShutdownMode.OnExplicitShutdown};
     readonly DispatcherTimer timer = new(){Interval=TimeSpan.FromMilliseconds(20)};
-    static readonly Brush DockFill=new SolidColorBrush(Color.FromArgb(78,36,132,255));
-    static readonly Brush PresentationFill=new SolidColorBrush(Color.FromArgb(56,255,190,32));
-    readonly Window overlay = new(){
+    internal static readonly Brush DockFill=new SolidColorBrush(Color.FromArgb(78,36,132,255));
+    internal static readonly Brush PresentationFill=new SolidColorBrush(Color.FromArgb(56,255,190,32));
+    internal readonly Window overlay = new(){
         WindowStyle=WindowStyle.None, AllowsTransparency=true, ShowActivated=false,
         Topmost=true, ShowInTaskbar=false, ResizeMode=ResizeMode.NoResize,
         Background=DockFill,
         Content=new Border { BorderBrush=Brushes.DodgerBlue, BorderThickness=new Thickness(3) },
         IsHitTestVisible=false, Width=1, Height=1
     };
-    HashSet<nint>? demo;
-    nint moving, surface;
-    Rectangle initial;
+    internal HashSet<nint>? demo;
+    internal nint moving, surface;
 
     [STAThread]
     static int Main(string[] args)
@@ -35,7 +34,7 @@ internal sealed partial class Program
         if(args is ["--update-action",var uri])return UpdateToast.Activate(uri);
         if(args.Contains("--update-action"))return 1;
 #endif
-        using var mutex=new Mutex(true,(args.Contains("--smoke") || args.Contains("--test-share")) ? @"Local\DockWM.Smoke" : @"Local\DockWM.Preview",out bool first);
+        using var mutex=new Mutex(true,@"Local\DockWM.Preview",out bool first);
         if(!first){Console.WriteLine("DockWM is already running.");return 1;}
 #if DOCKWM_MSI
         if(args.Length==0)
@@ -44,10 +43,10 @@ internal sealed partial class Program
             if(PendingUpdate.Resume())return 0;
         }
 #endif
-        return new Program().Run(args.Contains("--demo"),args.Contains("--smoke"),args.Contains("--test-share"));
+        return new Program().Run(args.Contains("--demo"));
     }
 
-    int Run(bool demoMode,bool smoke,bool testShare)
+    internal int Run(bool demoMode)
     {
         LoadAppCatalog();
         surface=new WindowInteropHelper(overlay).EnsureHandle();
@@ -71,24 +70,7 @@ internal sealed partial class Program
         try
         {
             using var menu=new TrayMenu();
-            if(demoMode || smoke || testShare)
-            {
-                demo=[];
-                var area=SystemParameters.WorkArea;
-                double x=area.Left+area.Width*.025, y=area.Top+area.Height*.06;
-                double w=area.Width*.27, h=area.Height*.26;
-                var a=Sample("A   •   Column","1. Shift-drag this window to the left edge of the screen.",x,y,w,h);
-                var b=Sample("B   •   Workspace","2. Shift-drag this window into the empty half.",area.Left+area.Width*.33,y,area.Width*.64,area.Height*.86);
-                var c=Sample("C   •   Pane","3. Shift-drag this window to the bottom of the right pane.",x,y+area.Height*.30,w,h);
-                var d=Sample("D   •   Tab","4. Shift-drag this window to the center of C.",x,y+area.Height*.60,w,h);
-                if(testShare)app.Dispatcher.InvokeAsync(async ()=>{
-                    try {app.Shutdown(await TestPresentation(a,b));}
-                    catch(Exception ex){Console.Error.WriteLine(ex);app.Shutdown(90);}
-                },DispatcherPriority.ApplicationIdle);
-                else if(smoke) app.Dispatcher.InvokeAsync(()=>{
-                    app.Shutdown(Smoke(a,b,c,d));
-                },DispatcherPriority.ApplicationIdle);
-            }
+            InitializeWorkspace(demoMode);
             Console.WriteLine(demoMode ? "Demo windows A, B, C and D. Press Ctrl+C to quit." : "DockWM is running. Press Ctrl+C to quit.");
             Console.WriteLine("Hold Shift and drag a title bar. Drop on an edge to split or in the center to add a tab.");
             var version=typeof(Program).Assembly.GetName().Version!.ToString(3);
@@ -97,17 +79,15 @@ internal sealed partial class Program
 #else
             var title=$"DockWM v{version} (local build)";
 #endif
-            ConfigureScreens(smoke || testShare);
-            if(!testShare)PreparePresentation(PointerOverTaskbar);
             using var icon=new System.Drawing.Icon(typeof(Program).Assembly.GetManifestResourceStream("DockWM.ico")!,Forms.SystemInformation.SmallIconSize);
             using var tray = new Forms.NotifyIcon
             {
                 Text = "DockWM — Shift + drag",
                 Icon = icon,
-                Visible = !demoMode && !smoke
+                Visible = !demoMode
             };
 #if DOCKWM_MSI
-            using var updates=demoMode || smoke || testShare ? null : new UpdateMenu(tray,()=>app.Shutdown());
+            using var updates=demoMode ? null : new UpdateMenu(tray,()=>app.Shutdown());
 #else
             UpdateMenu? updates=null;
 #endif
@@ -129,9 +109,29 @@ internal sealed partial class Program
         finally { UnhookWinEvent(focusHook); GC.KeepAlive(focus); UnhookWinEvent(lifecycleHook); GC.KeepAlive(lifecycle); UnhookWinEvent(hook); GC.KeepAlive(callback); }
     }
 
+    protected virtual void InitializeWorkspace(bool demoMode)
+    {
+        if(demoMode)OpenDemo();
+        ConfigureScreens();
+        PreparePresentation(PointerOverTaskbar);
+    }
+
+    protected (nint A,nint B,nint C,nint D) OpenDemo()
+    {
+        demo=[];
+        var area=SystemParameters.WorkArea;
+        double x=area.Left+area.Width*.025, y=area.Top+area.Height*.06;
+        double w=area.Width*.27, h=area.Height*.26;
+        var a=Sample("A   •   Column","1. Shift-drag this window to the left edge of the screen.",x,y,w,h);
+        var b=Sample("B   •   Workspace","2. Shift-drag this window into the empty half.",area.Left+area.Width*.33,y,area.Width*.64,area.Height*.86);
+        var c=Sample("C   •   Pane","3. Shift-drag this window to the bottom of the right pane.",x,y+area.Height*.30,w,h);
+        var d=Sample("D   •   Tab","4. Shift-drag this window to the center of C.",x,y+area.Height*.60,w,h);
+        return (a,b,c,d);
+    }
+
     static void OpenRepository()
     {
-        const string url="https://github.com/"+ReleaseUpdate.Repository;
+        const string url="https://github.com/"+ReleaseAsset.Repository;
         try
         {
             using var browser=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url){UseShellExecute=true});
@@ -142,7 +142,7 @@ internal sealed partial class Program
         }
     }
 
-    nint Sample(string title,string text,double x,double y,double w,double h)
+    internal nint Sample(string title,string text,double x,double y,double w,double h)
     {
         var window=new Window{Title=title,Left=x,Top=y,Width=w,Height=h,Background=new SolidColorBrush(Color.FromRgb(25,36,54)),
             Content=new TextBlock{Text=text,Foreground=Brushes.White,FontSize=19,Margin=new Thickness(24),TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center}};
@@ -153,20 +153,19 @@ internal sealed partial class Program
         return handle;
     }
 
-    void OnEvent(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
+    internal void OnEvent(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
     {
         if(type==11){if(h==moving && h!=0)Finish();return;}
         if(h==0 || h==surface || h==presenter?.Handle || (demo!=null && !demo.Contains(h)) ||
            (Style(h,-20)&0x80)!=0 || (Style(h,-16)&0x40000)==0) return;
         Stop();
-        opening.Remove(h);
-        if(beforeDisplayChange!=null)movedByUser.Add(h);
-        initial=Bounds(h); resizing=false; pending=Rectangle.Empty;
+        if(desktop.Settling)VerifyDrop(true);
+        desktop.Begin(h,Frame(h),IsZoomed(h));
         moving=h;
         timer.Start();
     }
 
-    void Render(Rectangle r,bool presentation=false)
+    internal void Render(Rectangle r,bool presentation=false)
     {
         if(r.IsEmpty)
         {
@@ -187,5 +186,5 @@ internal sealed partial class Program
             SetWindowPos(surface,-1,r.X,r.Y,r.Width,r.Height,0x10);
     }
 
-    void Stop(){timer.Stop();moving=0;Render(default);}
+    internal void Stop(){timer.Stop();moving=0;Render(default);}
 }

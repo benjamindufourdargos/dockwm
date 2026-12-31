@@ -82,7 +82,7 @@ DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab 
 
 | Action | Gesture |
 | --- | --- |
-| Fill the work area | Shift-drag the first window to the center of the screen. |
+| Fill the work area | On a display with no docked panes, Shift-drag a window to the center. If a layout already exists, the pointer targets the pane underneath. |
 | Start with half the screen | Shift-drag the first window toward any edge. The other half stays available. |
 | Split an occupied pane | Shift-drag a window toward one of the pane’s four edges. |
 | Add a tab | Shift-drag a window to the center of an occupied pane. |
@@ -95,6 +95,8 @@ DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab 
 | Move a whole stack | Hold Shift to reveal the six-dot grip on the left of the tab strip. Drag the grip to a pane or another display. Release the mouse button first. |
 | Merge stacks | Drop the grip in the center of another pane. The incoming tabs follow the existing tabs in their original order. The incoming selection stays active. |
 | Detach a window | Drag its native title bar without Shift. |
+
+After a single-window drop, DockWM checks the actual window positions after about 40 ms. If an app overrides its placement, DockWM retries once after about 120 ms and tries to restore the previous positions after 350 ms if the drop still fails.
 
 As soon as you drag the grip, the stack floats under the pointer and neighboring panes reclaim its space. The blue rectangle uses the expanded panes, just as when docking a single window. You can drop anywhere in the new layout, including the space the stack just left. Press Esc or release Shift first to restore the previous layout. Dragging a native title bar still moves just one window.
 
@@ -173,24 +175,32 @@ To disable automatic startup, press **Win + R**, enter `shell:startup`, and remo
 
 ## Development
 
-[DockWM.Core](src/DockWM.Core/) manages layout, tab order, size constraints, pane selection and presentation tracking on both platforms. [DockWM.Win](src/DockWM.Win/) handles Win32 window events, WPF overlays and presentation capture. [DockWM.Mac](src/DockWM.Mac/) handles native macOS window controls and capture.
+[DockWM.Core](src/DockWM.Core/) runs the same [desktop engine](src/DockWM.Core/Desktop.cs) on Windows and macOS. It handles docking, placement verification, resizing, display recovery, stack moves, tab interactions and presentation tracking. Both applications use the same release metadata and download verification rules. Each platform implements [IWindows](src/DockWM.Core/IWindows.cs) for native window operations. [DockWM.Win](src/DockWM.Win/) handles Win32 window events, WPF overlays and presentation capture. [DockWM.Mac](src/DockWM.Mac/) handles native macOS window controls and capture.
+
+On Windows, run the following from the repository root with the .NET 10 SDK.
 
 ```powershell
 dotnet build
 dotnet test
 ```
 
-The [unit tests](tests/DockWM.Core.Tests/) exercise the layout engine and presentation rules. Two additional checks open temporary windows on an interactive Windows desktop.
+The solution groups the xUnit projects under [tests](tests/). The default command excludes interactive tests.
+
+| Project | Coverage |
+| --- | --- |
+| [DockWM.Core.Tests](tests/DockWM.Core.Tests/) | Desktop gestures, placement retries, layout, tab order, pane selection, presentation and release verification |
+| [DockWM.Win.Tests](tests/DockWM.Win.Tests/) | Windows installer arguments and launch behavior, plus interactive docking and capture |
+| [DockWM.Mac.Tests](tests/DockWM.Mac.Tests/) | Mac mouse events and package selection, native callbacks on macOS and interactive capture |
+
+To run the shared tests alone on any platform, use `dotnet test tests/DockWM.Core.Tests`. See [macOS development](packaging/macos/README.md#local-capture-check) for the Mac commands.
+
+For Windows integration tests, quit DockWM and leave the desktop unlocked. Each test opens dedicated sample windows in a separate process. Avoid switching focus during the run.
 
 ```powershell
-# Docking, layout detection, resizing, tabs and simulated reconnect when multiple displays are available
-dotnet run --project src/DockWM.Win -- --smoke
-
-# Local capture, tab switching, full occlusion, resizing and source display loss
-dotnet run --project src/DockWM.Win -- --test-share
+dotnet test tests/DockWM.Win.Tests --filter Category=Integration
 ```
 
-The second check captures the presentation window through Windows. It verifies the image and resolution while the source shrinks, grows and shrinks again. It does not start a Teams meeting.
+Use `--filter FullyQualifiedName~WindowsDesktopTests.Docking` or `--filter FullyQualifiedName~WindowsDesktopTests.Sharing` to run a single scenario. Docking covers layout detection, resizing, tabs and simulated display reconnection. Sharing verifies tab switching, full occlusion, resolution changes and source display loss through a second local capture. It does not start a Teams meeting.
 
 When reporting an issue, include your Windows version, display scaling, affected app and steps to reproduce it. For a failed drop, mention whether the blue preview appeared.
 

@@ -16,7 +16,7 @@ Use separate windows in the same Space. Keep them out of full screen. Drag by th
 
 - Shift-drag A near the left edge. Check the blue half-screen preview. Drop B with Shift in the empty half.
 - Shift-drag C to the lower edge of B. Drag the divider of A without Shift and check that B and C follow.
-- Shift-drag D to the center of C. Hover at the pane's top edge to show the tabs. Click a tab to raise it. Drag a tab within the bar to reorder it. Release outside to cancel.
+- Shift-drag D to the center of C. Hover at the pane's top edge for 150 ms to show the tabs, or hold Shift within the top 120 points for immediate access. Click a tab to raise it. Drag a tab past the midpoint of its neighbor to reorder it. Release outside to cancel.
 - Drag D normally to detach. Try docking again and release Shift first. The preview should disappear and D should stay floating.
 
 ### Troubleshoot a failed drop
@@ -53,10 +53,10 @@ DockWM matches the source by process, exact title and frame. Missing or ambiguou
 
 ### Local capture check
 
-Quit DockWM and run the installed executable from Terminal after granting screen recording access.
+Quit DockWM and run the xUnit capture test from the repository root on an interactive Mac with the .NET 10 SDK and Apple command line tools. Allow Screen Recording for the test process or Terminal when prompted.
 
 ```bash
-/Applications/DockWM.app/Contents/MacOS/DockWM.Mac --test-share
+dotnet test tests/DockWM.Mac.Tests -c Release --filter Category=Integration
 ```
 
 Keep the pointer away from the sample windows. The test captures red and blue windows by their known window IDs and captures the covered output a second time. It checks standby window identity, color, dimensions and stop. It does not exercise interactive pane selection, Accessibility matching or Teams. Verify those separately using the steps above.
@@ -75,10 +75,11 @@ On a Mac with the .NET 10 SDK and Apple command line tools, run these commands f
 
 ```bash
 dotnet test tests/DockWM.Core.Tests -c Release
+dotnet test tests/DockWM.Mac.Tests -c Release
 bash packaging/macos/build.sh
 ```
 
-The script defaults to the current shell architecture. Pass `arm64` or `x64` to cross-compile. It checks signatures and architectures before and after ZIP extraction and runs the native bridge on matching hardware. Output is under `artifacts/osx-<architecture>/`. GitHub Actions creates both ZIPs on one Intel Mac. A separate Apple silicon job runs the ARM64 executable directly from the extracted archive.
+The script defaults to the current shell architecture. Pass `arm64` or `x64` to cross-compile. It checks signatures and architectures before and after ZIP extraction and checks native callbacks and loads the packaged library on matching hardware. Output is under `artifacts/osx-<architecture>/`. GitHub Actions creates both ZIPs on one Intel Mac. A separate Apple silicon job checks the ARM64 library from the extracted archive.
 
 ## Limitations
 

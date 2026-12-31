@@ -1,6 +1,4 @@
 // AppKit sends the selection click to these panels, never to the app underneath.
-enum { PickBegin, PickHover, PickPress, PickRelease, PickCancel };
-typedef NSInteger (*PickCallback)(int,int,int,Box *);
 static PickCallback pickAt;
 static NSMutableArray<NSPanel *> *shields;
 static NSPanel *highlight;

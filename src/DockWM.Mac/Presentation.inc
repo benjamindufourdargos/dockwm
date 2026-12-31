@@ -23,19 +23,12 @@ static void (*choosePane)(NSInteger);
 @property(nonatomic) Box area;
 @end
 static Presenter *sharing;
-static NSArray<NSWindow *> *testSources;
 
 #include "Picker.inc"
 
 void configureSharing(void (*callback)(NSInteger), PickCallback pick) {
     choosePane = callback;
     pickAt = pick;
-}
-
-int checkPicker(PickCallback callback) {
-    Box b = {0};
-    NSInteger id = callback(PickRelease,-42,80,&b);
-    return id == 17 && b.x == -1200 && b.y == 25 && b.w == 1200 && b.h == 800;
 }
 
 static BOOL sameFrame(CGRect r, Box b) {
@@ -45,13 +38,6 @@ static BOOL sameFrame(CGRect r, Box b) {
 
 // Do not guess by z-order. Identical frames are common within a stack.
 static SCWindow *matchWindow(NSArray<SCWindow *> *candidates, NSInteger key, Box area) {
-    if (testSources) {
-        NSWindow *source = testSources[key-1];
-        for (SCWindow *w in candidates)
-            if (w.windowID == source.windowNumber && w.owningApplication.processID ==
-                NSProcessInfo.processInfo.processIdentifier) return w;
-        return nil;
-    }
     AXUIElementRef e = element(key);
     pid_t pid;
     Box actual;
@@ -70,6 +56,9 @@ static SCWindow *matchWindow(NSArray<SCWindow *> *candidates, NSInteger key, Box
 }
 
 @implementation Presenter
+- (SCWindow *)sourceIn:(NSArray<SCWindow *> *)windows {
+    return matchWindow(windows,self.source,self.area);
+}
 - (void)clear {
     self.generation++;
     SCStream *old = self.stream;
@@ -144,7 +133,7 @@ static SCWindow *matchWindow(NSArray<SCWindow *> *candidates, NSInteger key, Box
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (request != self.generation) return;
                     if (error || !content) { [self fail:@"Check Screen Recording access"]; return; }
-                    SCWindow *window = matchWindow(content.windows,self.source,self.area);
+                    SCWindow *window = [self sourceIn:content.windows];
                     if (!window) { [self fail:@"Cannot identify source"]; return; }
                     [self start:window];
                 });
@@ -157,7 +146,7 @@ static SCWindow *matchWindow(NSArray<SCWindow *> *candidates, NSInteger key, Box
     beginPicking();
 }
 - (void)windowDidBecomeKey:(NSNotification *)note {
-    if (self.source || testSources) return;
+    if (self.source || !choosePane) return;
     dispatch_async(dispatch_get_main_queue(), ^{ beginPicking(); });
 }
 - (void)windowDidResignKey:(NSNotification *)note { endPicking(YES); }
@@ -205,7 +194,7 @@ static void standby(BOOL empty) {
     } else {
         NSRect work = NSScreen.screens.firstObject.visibleFrame;
         [sharing.output setFrameOrigin:NSMakePoint(NSMidX(work)-240,NSMinY(work))];
-        if (sharing.output.keyWindow && !testSources) [NSApp deactivate];
+        if (sharing.output.keyWindow && choosePane) [NSApp deactivate];
         [sharing.output orderBack:nil];
     }
 }

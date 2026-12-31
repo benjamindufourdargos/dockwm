@@ -18,7 +18,8 @@ verify_app() {
   xcrun lipo "$bundle/Contents/MacOS/DockWM.Mac" -verify_arch "$cpu"
   xcrun lipo "$bundle/Contents/MacOS/libDockMac.dylib" -verify_arch "$cpu"
   if [[ "$arch" == "$host" ]]; then
-    "$bundle/Contents/MacOS/DockWM.Mac" --check-bridge
+    DOCKWM_MAC_LIBRARY="$PWD/$bundle/Contents/MacOS/libDockMac.dylib" \
+      dotnet test tests/DockWM.Mac.Tests -c Release --filter FullyQualifiedName~NativeTests.Bridge
   else
     echo "Cross-build for $arch. Native bridge execution requires a matching Mac."
   fi

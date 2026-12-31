@@ -1,23 +1,13 @@
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
 
-typedef struct { int x,y,w,h; } Box;
-typedef void (*Tick)(int,int,int,int,Box);
-typedef void (*TabAction)(NSInteger,int);
+#include "Bridge.h"
 static NSMutableDictionary<NSNumber *,id> *windows;
 static NSMutableDictionary<NSNumber *,NSString *> *labels;
 static NSInteger serial;
 static BOOL traceDrops;
 static NSPanel *overlay, *strip;
 static TabAction onTab;
-
-typedef void (*MouseUp)(int,int,int);
-
-void checkBridge(Tick tick, TabAction action, MouseUp mouseUp) {
-    mouseUp(1,-42,80);
-    tick(1,1,-42,80,(Box){-1200,25,1200,800});
-    action(3,-1);
-}
 
 // AX has its origin at the top left of the primary screen. AppKit uses bottom left.
 static CGFloat top(void) { return NSMaxY(NSScreen.screens.firstObject.frame); }
@@ -229,7 +219,6 @@ static void trackStack(int phase) {
                 NSCharacterSet.whitespaceAndNewlineCharacterSet];
             labels[@(key)] = name.length ? name : nil;
             self.title = tabTitle(key);
-            onTab(key,-2);
         }
         return;
     }
@@ -251,7 +240,8 @@ static void trackStack(int phase) {
     self.frame = self.original;
     NSPoint p = event.locationInWindow;
     if (p.x >= self.offset && NSPointInRect(p,strip.contentView.bounds))
-        onTab(self.tag,self.dragged ? (int)floor((p.x-self.offset)/self.frame.size.width) : -1);
+        onTab(self.tag,self.original.origin.x-self.offset+p.x-self.start.x,
+              self.dragged ? self.original.size.width : 0);
 }
 @end
 
@@ -287,7 +277,6 @@ void tabs(Box b, const NSInteger *keys, int count, NSInteger active) {
 
 #include "Updates.inc"
 #include "Presentation.inc"
-#include "ShareTest.inc"
 
 void runDock(Tick tick, TabAction action, MouseUp mouseUp, int diagnostics) {
     traceDrops = diagnostics;

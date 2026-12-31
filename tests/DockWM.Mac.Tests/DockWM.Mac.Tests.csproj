@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <VSTestTestCaseFilter Condition="'$(VSTestTestCaseFilter)' == ''">Category!=Integration</VSTestTestCaseFilter>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DockWM.Mac/DockWM.Mac.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="!$([MSBuild]::IsOSPlatform('OSX'))">
+    <Compile Remove="NativeTests.cs" />
+  </ItemGroup>
+  <Target Name="BuildNativeTests" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <Exec Command="xcrun clang -dynamiclib -fobjc-arc -framework Cocoa BridgeTests.m -o &quot;$(TargetDir)libDockMacChecks.dylib&quot;" />
+    <Exec Command="xcrun clang -fobjc-arc -fblocks -mmacosx-version-min=14.0 -framework Cocoa -framework ApplicationServices -framework ScreenCaptureKit -framework ServiceManagement -framework AVFoundation -framework CoreMedia -framework QuartzCore ShareTest.m -o &quot;$(TargetDir)ShareTest&quot;" />
+  </Target>
+</Project>

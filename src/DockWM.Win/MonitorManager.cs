@@ -7,23 +7,18 @@ using static DockWM.Win.Native;
 
 namespace DockWM.Win;
 
-internal sealed partial class Program
+internal partial class Program
 {
     readonly DispatcherTimer displayDelay=new(){Interval=TimeSpan.FromMilliseconds(600)};
     readonly DispatcherTimer openingDelay=new(){Interval=TimeSpan.FromMilliseconds(400)};
-    readonly Dictionary<nint,long> opening=[];
-    readonly HashSet<string> awaitingLayout=[];
-    Dictionary<nint,System.Drawing.Rectangle>? beforeDisplayChange;
-    readonly HashSet<nint> movedByUser=[];
     const string Settings=@"HKEY_CURRENT_USER\Software\DockWM";
     bool detectAtStartup=true;
     int checksRemaining;
     bool lidClosed;
 
-    void ConfigureScreens(bool test)
+    void ConfigureScreens()
     {
-        docks.Reconcile(Displays(),Restore);
-        if(test)return;
+        desktop.Displays(Displays(),null);
         HwndSource.FromHwnd(surface)!.AddHook(DisplayMessage);
         var registration=RegisterPowerSettingNotification(surface,LidSwitch,0);
         if(registration!=0)app.Exit+=(_,_)=>UnregisterPowerSettingNotification(registration);
@@ -38,49 +33,17 @@ internal sealed partial class Program
         if(detectAtStartup)Detect(docks.Screens);
     }
 
-    void CheckOpeningWindows()
+    internal void CheckOpeningWindows()
     {
-        if(moving!=0 || bars.Values.Any(b=>b.MovingPane) || displayDelay.IsEnabled)return;
-        var now=Environment.TickCount64;
-        bool changed=false;
-        foreach(var (h,shown) in opening.ToArray())
-        {
-            if(now-shown<350)continue;
-            // Some apps restore their saved bounds after their first paint.
-            if(now-shown>=2000)opening.Remove(h);
-            changed|=TryAttach(h);
-        }
-        if(changed)RefreshBars();
-        if(opening.Count==0)openingDelay.Stop();
-    }
-
-    bool TryAttach(nint h)
-    {
-        if(docks.Contains(h) || movedByUser.Contains(h) || !IsCandidate(h,demo))return false;
-        var frame=Frame(h);
-        var middle=new System.Drawing.Point(frame.Left+frame.Width/2,frame.Top+frame.Height/2);
-        if(docks.At(middle) is not {} screen || docks[screen] is not {} tree)return false;
-        var next=LayoutDetection.Attach(tree,h,frame,h==GetForegroundWindow(),presenter?.PanelId);
-        if(next==null)return false;
-        opening.Remove(h);
-        // Only the incoming window may move, even if it enforces a minimum size.
-        var target=next.Find(h)!.Content;
-        if(frame!=target && FitAndPlace(new Pane(target,[h],h),null)==null)
-        {
-            Place(h,frame);
-            return false;
-        }
-        docks.Set(screen,next);
-        return true;
+        if(desktop.Settling || moving!=0 || bars.Values.Any(b=>b.MovingPane) || displayDelay.IsEnabled)return;
+        if(desktop.CheckOpenings(Environment.TickCount64,h=>IsCandidate(h,demo),
+            GetForegroundWindow(),presenter?.PanelId))RefreshBars();
+        if(!desktop.CheckingOpenings)openingDelay.Stop();
     }
 
     void ScheduleChecks()
     {
-        if(detectAtStartup && beforeDisplayChange==null)
-        {
-            beforeDisplayChange=Candidates(demo).ToDictionary(w=>w.Handle,w=>w.Frame);
-            if(moving!=0)movedByUser.Add(moving);
-        }
+        if(detectAtStartup)desktop.BeforeDisplayChange(Scan,moving);
         displayDelay.Stop();
         checksRemaining=3;
         displayDelay.Interval=TimeSpan.FromMilliseconds(600);
@@ -101,45 +64,15 @@ internal sealed partial class Program
         }
     }
 
-    void ReconcileDisplays(Display[] screens,bool retry)
+    internal void ReconcileDisplays(Display[] screens,bool retry)
     {
-        // Windows sometimes restores app frames after the final display event.
-        // Always compare against the live tree, including any intervening drags.
-        static bool NeedsRepair(PanelNode tree)=>tree.Leaves.Any(p=>p.Tabs.Any(h=>
-            !IsIconic(h) && !IsZoomed(h) && IsWindowVisible(h) && Frame(h)!=p.Content));
-
         StopIfDisplayMissing(screens);
-        if(detectAtStartup)
-            foreach(var screen in screens)
-                if(docks[screen]==null && !docks.Screens.Any(old=>old.Id==screen.Id))
-                    awaitingLayout.Add(screen.Id);
-        var changed=!docks.Screens.SequenceEqual(screens);
-        docks.Reconcile(screens,tree=>{
-            changed=true;
-            return Restore(tree);
-        },NeedsRepair,retry);
-        var pending=screens.Where(s=>awaitingLayout.Contains(s.Id) && docks[s]==null).ToArray();
-        if(pending.Length>0)Detect(pending);
-        else if(changed)RefreshBars();
-        if(retry)awaitingLayout.IntersectWith(pending.Where(s=>docks[s]==null).Select(s=>s.Id));
-        else
-        {
-            awaitingLayout.Clear();
-            if(beforeDisplayChange!=null)
-            {
-                // Recheck floating windows only after the last display repair.
-                bool attached=false;
-                foreach(var (h,frame) in Candidates(demo))
-                    if(!beforeDisplayChange.TryGetValue(h,out var old) || frame!=old)
-                        attached|=TryAttach(h);
-                beforeDisplayChange=null;
-                movedByUser.Clear();
-                if(attached)RefreshBars();
-            }
-        }
+        bool changed=desktop.Displays(screens,detectAtStartup ? Scan : null,retry,repair:true);
+        if(!retry)changed|=desktop.AfterDisplayChange(Scan,GetForegroundWindow(),presenter?.PanelId);
+        if(changed)RefreshBars();
     }
 
-    void StopIfDisplayMissing(Display[] screens)
+    internal void StopIfDisplayMissing(Display[] screens)
     {
         if(presenter is not {Idle:false} output)return;
         if(!screens.Any(s=>docks[s]?.Leaves.Any(p=>p.Id==output.PanelId)==true))
@@ -162,31 +95,12 @@ internal sealed partial class Program
         return 0;
     }
 
-    void Detect(IEnumerable<Display> screens)
-    {
-        var windows=Candidates(demo).Where(w=>!docks.Contains(w.Handle) && !movedByUser.Contains(w.Handle)).ToArray();
-        foreach(var screen in screens)
-        {
-            if(docks[screen]!=null)continue;
-            var candidates=windows.Where(w=>!IsZoomed(w.Handle) || WindowFit.Close(w.Frame,screen.Work));
-            if(LayoutDetection.Detect(screen.Work,candidates,12*(int)screen.Dpi/96) is {} tree)
-                docks.Set(screen,Restore(tree));
-        }
-        RefreshBars();
-    }
+    IEnumerable<(nint Handle,System.Drawing.Rectangle Frame)> Scan() =>
+        Candidates(demo);
 
-    static PanelNode? Restore(PanelNode tree)
+    internal void Detect(IEnumerable<Display> screens)
     {
-        PanelNode? valid=tree;
-        foreach(var h in tree.Leaves.SelectMany(p=>p.Tabs))
-            if(!IsWindow(h) || !IsWindowVisible(h) ||
-               (IsZoomed(h) && (tree is not Pane || !WindowFit.Close(Frame(h),tree.Area))))
-                valid=valid?.Remove(h);
-        if(valid==null || !valid.Leaves.Any(p=>p.Active!=0))return null;
-        var before=valid.Leaves.SelectMany(p=>p.Tabs).Where(h=>!IsIconic(h) && !IsZoomed(h)).ToDictionary(h=>h,Frame);
-        var placed=FitAndPlace(valid,null);
-        if(placed==null)
-            foreach(var (h,rect) in before)Place(h,rect);
-        return placed;
+        desktop.Detect(screens,Scan());
+        RefreshBars();
     }
 }

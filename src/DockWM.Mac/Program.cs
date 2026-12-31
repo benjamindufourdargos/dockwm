@@ -8,23 +8,20 @@ internal sealed class Program : IWindows
 {
     private const string Library = "DockMac";
     [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct Box(int X, int Y, int Width, int Height)
+    internal readonly record struct Box(int X, int Y, int Width, int Height)
     {
         public Box(Rectangle r) : this(r.X, r.Y, r.Width, r.Height) { }
         public Rectangle Rect => new(X,Y,Width,Height);
     }
 
-    private delegate void Tick(int down, int shift, int x, int y, Box screen);
-    private delegate void MouseUp(int shift, int x, int y);
-    private delegate void TabAction(nint id, int index);
+    internal delegate void Tick(int down, int shift, int x, int y, Box screen);
+    internal delegate void MouseUp(int shift, int x, int y);
+    internal delegate void TabAction(nint id, double left, double width);
     private delegate void ChoosePane(nint id);
-    private delegate nint Pick(PickPhase phase, int x, int y, out Box highlight);
-    [DllImport(Library)] private static extern int checkPicker(Pick pick);
+    internal delegate nint Pick(PickPhase phase, int x, int y, out Box highlight);
     [DllImport(Library)] private static extern void configureSharing(ChoosePane choose, Pick pick);
     [DllImport(Library)] private static extern void present(nint id, Box area);
-    [DllImport(Library)] private static extern void testShare();
     [DllImport(Library)] private static extern void runDock(Tick tick, TabAction action, MouseUp mouseUp, int diagnostics);
-    [DllImport(Library)] private static extern void checkBridge(Tick tick, TabAction action, MouseUp mouseUp);
     [DllImport(Library)] private static extern nint hit(int x, int y);
     [DllImport(Library)] private static extern int readFrame(nint id, out Box box);
     [DllImport(Library)] private static extern int place(nint id, Box box);
@@ -73,12 +70,12 @@ internal sealed class Program : IWindows
         }
     }
     private PaneSource current;
-    private enum PickPhase { Begin, Hover, Press, Release, Cancel }
+    internal enum PickPhase { Begin, Hover, Press, Release, Cancel }
 
     private nint PickAt(PickPhase phase, int x, int y, out Box highlight)
     {
         highlight = default;
-        if (phase == PickPhase.Begin && (desktop.Settling || desktop.DraggingStack || drag != 0)) return 0;
+        if (phase == PickPhase.Begin && (desktop.Settling || desktop.DraggingStack || desktop.PointerWindow != 0)) return 0;
         if (phase == PickPhase.Begin) shown = null;
         var docks = desktop.Docks;
         Point cursor = new(x,y);
@@ -108,74 +105,39 @@ internal sealed class Program : IWindows
         present(source.Window,new(source.Area));
     }
     private readonly HashSet<nint> tracked = [];
-    private bool pressed;
-    private nint drag;
-    private Point origin;
-    private bool dragged;
+    private readonly TabHover tabHover = new();
     private Pane? shown;
     private long nextCheck = Environment.TickCount64;
 
-    private readonly MouseRelease release = new();
-    private readonly Action<string>? log;
     private Program(bool diagnostics)
     {
+        Action<string>? log = null;
         if (diagnostics) log = message => Console.Error.WriteLine($"{DateTime.Now:HH:mm:ss.fff} {message}");
         desktop = new(this,log);
     }
 
-    private void OnMouseUp(int shift, int x, int y)
+    private void OnTab(nint id, double left, double width)
     {
-        if (pressed && drag != 0) release.Capture(shift != 0,new(x,y));
+        if (width == 0) desktop.SelectTab(id,true);
+        else desktop.DropTab(id,left,width);
+    }
+
+    private void OnMouseUp(int shift, int x, int y) => desktop.MouseUp(shift != 0,new(x,y));
+
+    private nint Hit(Point cursor)
+    {
+        var id = hit(cursor.X,cursor.Y);
+        if (id != 0) tracked.Add(id);
+        return id;
     }
 
     private void Poll(int down, int shift, int x, int y, Box screen)
     {
         updates.Poll();
-        if (desktop.DraggingStack || picker.Active) return;
         var cursor = new Point(x,y);
         var now = Environment.TickCount64;
-        desktop.VerifyDrop(now,down != 0);
-        if (desktop.Settling) return;
-        if (pressed && drag != 0)
-        {
-            var up = release.Read(down != 0,shift != 0,cursor,now);
-            if (up is {} end)
-            {
-                down = 0;
-                shift = end.Shift ? 1 : 0;
-                cursor = end.Cursor;
-                if (dragged) log?.Invoke($"release window={drag} native={end.Native} shift={end.Shift} cursor={cursor}");
-            }
-            else if (down == 0) return;
-        }
-        if (down != 0 && !pressed)
-        {
-            release.Reset();
-            origin = cursor;
-            dragged = false;
-            drag = hit(x,y);
-            if (drag != 0)
-            {
-                tracked.Add(drag);
-                if (Frame(drag) is Rectangle start) desktop.Begin(drag, start);
-                else drag = 0;
-            }
-        }
-        pressed = down != 0;
-        dragged |= cursor != origin;
-        if (drag != 0 && dragged)
-        {
-            var frame = Frame(drag);
-            if (frame == null) log?.Invoke($"tracking lost window={drag} frame unavailable");
-            var target = frame == null ? null :
-                desktop.Track(frame.Value, cursor, shift != 0, !pressed);
-            preview(new(target ?? Rectangle.Empty));
-            if (!pressed || frame == null) drag = 0;
-        }
-        if (!pressed) drag = 0;
-
-        if (desktop.Settling) return;
-        if (!pressed && Environment.TickCount64 >= nextCheck)
+        if (picker.Active || !desktop.PollPointer(down != 0,shift != 0,cursor,now,Hit,r => preview(new(r)))) return;
+        if (!desktop.PointerDown && now >= nextCheck)
         {
             nextCheck = Environment.TickCount64 + 750;
             var screens = new List<Display>();
@@ -193,10 +155,8 @@ internal sealed class Program : IWindows
         }
 
         SyncSharing();
-        if (pressed && drag == 0) return; // A tab may be tracking the pointer.
-        var pane = pressed ? null : desktop.Docks.Active.SelectMany(t => t.Leaves).FirstOrDefault(p =>
-            p.HasTabs && p.Area.Contains(cursor) && y - p.Area.Top <
-                (shift != 0 ? 120 : shown?.Id == p.Id ? 36 : 5));
+        if (desktop.PointerDown && desktop.PointerWindow == 0) return; // A tab may be tracking the pointer.
+        var pane = desktop.PointerDown ? null : tabHover.At(desktop.Docks,cursor,now,shown?.Id,shift != 0,36);
         if (pane == shown && gripVisible == (shift != 0)) return;
         gripVisible = shift != 0;
         shown = pane;
@@ -210,25 +170,6 @@ internal sealed class Program : IWindows
             Console.Error.WriteLine("DockWM.Mac requires macOS.");
             return 1;
         }
-        if (args is ["--check-bridge"])
-        {
-            bool pointer = false, tab = false, released = false;
-            checkBridge((down,shift,x,y,screen) => pointer = down == 1 && shift == 1 &&
-                x == -42 && y == 80 && screen.Rect == new Rectangle(-1200,25,1200,800),
-                (id,index) => tab = id == 3 && index == -1,
-                (shift,x,y) => released = shift == 1 && x == -42 && y == 80);
-            int pickerCheck = checkPicker((PickPhase phase, int x, int y, out Box highlight) =>
-            {
-                highlight = new(-1200,25,1200,800);
-                return phase == PickPhase.Release && x == -42 && y == 80 ? 17 : 0;
-            });
-            return pointer && tab && released && pickerCheck == 1 ? 0 : 1;
-        }
-        if (args is ["--test-share"])
-        {
-            testShare();
-            return 1;
-        }
         bool diagnostics = args is ["--diagnose-drops"];
         var app = new Program(diagnostics);
         ChoosePane choose = app.Choose;
@@ -236,9 +177,7 @@ internal sealed class Program : IWindows
         configureSharing(choose,pick);
         StackAction stack = app.Stack;
         configureStack(stack);
-        runDock(app.Poll, (id,index) => {
-            if (index != -2) app.desktop.Tab(id,index);
-        }, app.OnMouseUp, diagnostics ? 1 : 0);
+        runDock(app.Poll, app.OnTab, app.OnMouseUp, diagnostics ? 1 : 0);
         GC.KeepAlive(stack);
         GC.KeepAlive(choose);
         GC.KeepAlive(pick);

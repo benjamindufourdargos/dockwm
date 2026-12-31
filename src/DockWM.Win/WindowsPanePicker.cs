@@ -7,7 +7,6 @@ namespace DockWM.Win;
 // Owns mouse capture for one pane choice. The caller owns the window and the result.
 internal sealed class WindowsPanePicker
 {
-    enum Phase { Idle, Activating, Tracking, WaitingForRelease }
 
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(20) };
     readonly PanePicker picker = new();
@@ -17,12 +16,11 @@ internal sealed class WindowsPanePicker
     readonly Action<Guid?> highlight;
     readonly Func<bool> prepare;
     readonly Action<Guid?> complete;
-    Phase phase;
+    bool tracking;
     nint window;
     long deadline;
-    Pane? hovered;
 
-    public bool Active => phase != Phase.Idle;
+    public bool Active => timer.IsEnabled;
 
     public WindowsPanePicker(MonitorDocks docks, Func<System.Drawing.Point> cursor, Func<bool> leftHeld, Action<Guid?> highlight,
         Func<bool> prepare, Action<Guid?> complete)
@@ -40,7 +38,6 @@ internal sealed class WindowsPanePicker
     {
         if (Active) return;
         window = handle;
-        phase = Phase.Activating;
         deadline = Environment.TickCount64 + 800;
         timer.Start();
     }
@@ -50,9 +47,8 @@ internal sealed class WindowsPanePicker
         if (!Active) return;
         timer.Stop();
         // ReleaseCapture can synchronously send WM_CAPTURECHANGED.
-        phase = Phase.Idle;
+        tracking = false;
         picker.Cancel();
-        hovered = null;
         if (GetCapture() == window) ReleaseCapture();
         highlight(null);
     }
@@ -68,64 +64,46 @@ internal sealed class WindowsPanePicker
 
     void Track()
     {
-        switch (phase)
+        long now = Environment.TickCount64;
+        if (picker.WaitingForRelease)
         {
-            case Phase.Activating:
-                // WPF activation may precede the foreground handoff.
-                if (GetForegroundWindow() != window)
-                {
-                    if (Environment.TickCount64 >= deadline) Cancel();
-                    return;
-                }
-                if (leftHeld()) return;
-                if (!prepare() || !picker.Begin(docks)) { Stop(); return; }
-                SetCapture(window);
-                if (GetCapture() != window)
-                {
-                    if (Environment.TickCount64 >= deadline) Cancel();
-                    return;
-                }
-                phase = Phase.Tracking;
-                break;
-            case Phase.WaitingForRelease:
-                if (Down(27) || Down(2) || Environment.TickCount64 >= deadline || !picker.Matches(picker.Hover(docks, cursor())))
-                    Cancel();
-                else if (!leftHeld())
-                    Finish(picker.Release(docks, cursor())?.Id);
-                return;
-            case Phase.Idle:
-                return;
-        }
-
-        if (GetCapture() != window || GetForegroundWindow() != window)
-        {
-            LostFocus();
+            if (picker.CheckRelease(docks,cursor(),leftHeld(),Down(27) || Down(2),now,out var pane))
+                Finish(pane?.Id);
             return;
         }
-        // A parked window may not receive WM_MOUSEMOVE.
-        hovered = picker.Hover(docks, cursor());
-        highlight(hovered?.Id);
+        if (!tracking)
+        {
+            // WPF activation may precede the foreground handoff.
+            if (GetForegroundWindow() != window)
+            {
+                if (now >= deadline) Cancel();
+                return;
+            }
+            if (leftHeld()) return;
+            if (!prepare() || !picker.Begin(docks)) { Stop(); return; }
+            SetCapture(window);
+            if (GetCapture() != window)
+            {
+                if (now >= deadline) Cancel();
+                return;
+            }
+            tracking = true;
+        }
+
+        if (GetCapture() != window || GetForegroundWindow() != window) LostFocus();
+        else highlight(picker.Hover(docks,cursor())?.Id);
     }
 
     public void LostFocus(bool captureChanged = false)
     {
-        if (phase != Phase.Tracking) return;
-        // A sharing picker can take focus before WM_LBUTTONDOWN arrives.
-        var point = cursor();
-        var current = picker.Hover(docks, point);
-        if (leftHeld() && hovered != null && current?.Id == hovered.Id && current.Active == hovered.Active &&
-            (!picker.HasPress || picker.Matches(current)))
-        {
-            if (!picker.HasPress) picker.Press(docks, point);
-            phase = Phase.WaitingForRelease;
-            deadline = Environment.TickCount64 + 2000;
-        }
-        else if (captureChanged && !picker.HasPress && Environment.TickCount64 < deadline &&
-                 GetForegroundWindow() == window)
+        if (!tracking || picker.WaitingForRelease) return;
+        long now = Environment.TickCount64;
+        if (picker.HoldClick(docks,cursor(),leftHeld(),now)) return;
+        if (captureChanged && !picker.HasPress && now < deadline && GetForegroundWindow() == window)
         {
             // Retry on a timer tick, never inside WM_CAPTURECHANGED.
-            phase = Phase.Activating;
-            hovered = null;
+            tracking = false;
+            picker.Cancel();
             highlight(null);
         }
         else Cancel();
@@ -133,7 +111,7 @@ internal sealed class WindowsPanePicker
 
     public bool HandleMessage(int message)
     {
-        if (phase is Phase.Idle or Phase.Activating) return false;
+        if (!tracking) return false;
         const int Move = 0x200, LeftDown = 0x201, LeftUp = 0x202, RightDown = 0x204,
             RightUp = 0x205, CancelMode = 0x1f, CaptureChanged = 0x215;
         switch (message)
@@ -151,8 +129,7 @@ internal sealed class WindowsPanePicker
             case Move:
                 return true;
             case LeftDown:
-                hovered = picker.Press(docks, cursor());
-                highlight(hovered?.Id);
+                highlight(picker.Press(docks,cursor())?.Id);
                 return true;
             case LeftUp:
                 // Ignore the release that activated the window.

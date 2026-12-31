@@ -20,6 +20,34 @@ public class PanePickerTests
     }
 
     [Fact]
+    public void FocusLossBeforePressCanRecoverOnlyTheHighlightedPane()
+    {
+        picker.Begin(docks);
+        picker.Hover(docks,cursor);
+        Assert.False(picker.HoldClick(docks,cursor,false,10));
+        Assert.False(picker.HoldClick(docks,new(10,30),true,10));
+        Assert.True(picker.HoldClick(docks,cursor,true,10));
+        Assert.False(picker.CheckRelease(docks,cursor,true,false,20,out _));
+        Assert.True(picker.CheckRelease(docks,cursor,false,false,30,out var selected));
+        Assert.Same(stack,selected);
+        Assert.False(picker.Active);
+    }
+
+    [Theory]
+    [InlineData(2010,false,false)]
+    [InlineData(20,true,false)]
+    [InlineData(20,false,true)]
+    public void PendingClickIsDiscardedOnTimeoutCancelOrTabChange(long now,bool cancel,bool switchTab)
+    {
+        picker.Begin(docks);
+        picker.Press(docks,cursor);
+        Assert.True(picker.HoldClick(docks,cursor,true,10));
+        if (switchTab) docks.Set(left,stack.Select(1));
+        Assert.True(picker.CheckRelease(docks,cursor,false,cancel,now,out var selected));
+        Assert.Null(selected);
+        Assert.False(picker.Active);
+    }
+    [Fact]
     public void HoverDoesNotShareAndClickSelectsOnlyTheActiveTab()
     {
         Assert.True(picker.Begin(docks));

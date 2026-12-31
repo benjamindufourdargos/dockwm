@@ -1,3 +1,4 @@
+using DockWM.Core;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,7 +11,7 @@ internal static class PendingUpdate
     internal static readonly string Cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DockWM","Updates");
     static readonly string Marker=Path.Combine(Cache,"pending.dat");
 
-    internal static void Save(ReleaseUpdate? update)
+    internal static void Save(ReleaseAsset? update)
     {
         if(update==null){if(File.Exists(Marker))File.Delete(Marker);return;}
         var data=Encoding.UTF8.GetBytes($"{update.Version}|{update.Hash}");
