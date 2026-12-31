@@ -3,6 +3,8 @@
 #import <AVFoundation/AVFoundation.h>
 
 static void (*choosePane)(NSInteger);
+static EndPresentation endPresentation;
+static void finishPresentation(int reason);
 
 
 @interface OutputWindow : NSWindow
@@ -20,15 +22,23 @@ static void (*choosePane)(NSInteger);
 @property(nonatomic,strong) NSMenuItem *stopItem;
 @property(nonatomic) NSInteger source;
 @property(nonatomic) NSUInteger generation;
+@property(nonatomic) BOOL replacing;
 @property(nonatomic) Box area;
 @end
 static Presenter *sharing;
 
 #include "Picker.inc"
 
-void configureSharing(void (*callback)(NSInteger), PickCallback pick) {
+void configureSharing(void (*callback)(NSInteger), PickCallback pick, EndPresentation end) {
     choosePane = callback;
     pickAt = pick;
+    endPresentation = end;
+}
+
+static void requestPicking(NSWindow *window) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (window == sharing.output) beginPicking();
+    });
 }
 
 static BOOL sameFrame(CGRect r, Box b) {
@@ -141,26 +151,28 @@ static SCWindow *matchWindow(NSArray<SCWindow *> *candidates, NSInteger key, Box
     });
 }
 - (void)selectPane:(id)sender {
+    if (self.replacing) return;
     [NSApp activate];
     [self.output makeKeyAndOrderFront:nil];
     beginPicking();
 }
 - (void)windowDidBecomeKey:(NSNotification *)note {
-    if (self.source || !choosePane) return;
-    dispatch_async(dispatch_get_main_queue(), ^{ beginPicking(); });
+    if (self.source || !choosePane || self.replacing) return;
+    requestPicking(note.object);
 }
-- (void)windowDidResignKey:(NSNotification *)note { endPicking(YES); }
+- (void)windowDidResignKey:(NSNotification *)note {
+    if (note.object == self.output) endPicking(YES);
+}
 - (void)cancelSelection:(NSNotification *)note { endPicking(YES); }
-- (void)stop:(id)sender { choosePane(0); }
+- (void)stop:(id)sender { finishPresentation(StopPresenting); }
 - (BOOL)windowShouldClose:(NSWindow *)sender {
-    if (!choosePane) exit(1);
-    endPicking(YES);
-    choosePane(0);
+    if (sender != self.output || !endPresentation) return YES;
+    finishPresentation(CloseOutput);
     return NO;
 }
 @end
 
-// The same window number must survive standby, source changes and stop.
+// Switching tabs and stopping from the menu preserve the capture target.
 static void createOutput(Box b) {
     if (sharing.output) return;
     sharing.output = [[OutputWindow alloc] initWithContentRect:cocoa(b)
@@ -199,6 +211,13 @@ static void standby(BOOL empty) {
     }
 }
 
+static BOOL presentationEscape(NSWindow *focused) {
+    if (shields) { endPicking(YES); return YES; }
+    if (!sharing.source || focused != sharing.output || sharing.replacing) return NO;
+    [focused performClose:nil];
+    return YES;
+}
+
 static void installSharing(NSMenu *menu) {
     sharing = [Presenter new];
     menu.autoenablesItems = NO;
@@ -213,10 +232,10 @@ static void installSharing(NSMenu *menu) {
     [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown|NSEventMaskLeftMouseDown
         handler:^NSEvent *(NSEvent *event) {
             if (event.type == NSEventTypeKeyDown) {
-                if (shields && event.keyCode == 53) { endPicking(YES); return nil; }
+                if (event.keyCode == 53 && presentationEscape(NSApp.keyWindow)) return nil;
             } else if (event.window == sharing.output && !sharing.source &&
                        event.locationInWindow.y < sharing.output.frame.size.height-30) {
-                dispatch_async(dispatch_get_main_queue(), ^{ beginPicking(); });
+                requestPicking(event.window);
             }
             return event;
         }];
@@ -231,7 +250,7 @@ void present(NSInteger key, Box b) {
     sharing.stopItem.enabled = key != 0;
     if (!key) {
         [sharing clear];
-        standby(NO);
+        if (!sharing.replacing) standby(NO);
         return;
     }
     createOutput(b);
@@ -243,4 +262,23 @@ void present(NSInteger key, Box b) {
         [sharing.output orderBack:nil];
     }
     [sharing refresh];
+}
+
+static void finishPresentation(int reason) {
+    if (sharing.replacing || !endPresentation) return;
+    sharing.replacing = endPresentation(reason) != 0;
+    endPicking(NO);
+    present(0,(Box){0});
+    if (!sharing.replacing) return;
+
+    // Close outside windowShouldClose: and mouse callbacks. No old delegate
+    // may start a selection on the replacement window.
+    OutputWindow *old = sharing.output;
+    old.delegate = nil;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [old close];
+        sharing.output = nil;
+        sharing.replacing = NO;
+        standby(NO);
+    });
 }

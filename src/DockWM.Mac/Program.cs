@@ -19,7 +19,8 @@ internal sealed class Program
     internal delegate void TabAction(nint id, double left, double width);
     private delegate void ChoosePane(nint id);
     internal delegate nint Pick(PickPhase phase, int x, int y, out Box highlight);
-    [DllImport(Library)] private static extern void configureSharing(ChoosePane choose, Pick pick);
+    internal delegate int EndPresentation(PresentationEnd reason);
+    [DllImport(Library)] private static extern void configureSharing(ChoosePane choose, Pick pick, EndPresentation end);
     [DllImport(Library)] private static extern void present(nint id, Box area);
     [DllImport(Library)] private static extern void runDock(Tick tick, TabAction action, MouseUp mouseUp, int diagnostics);
     [DllImport(Library)] private static extern void preview(Box box);
@@ -28,7 +29,7 @@ internal sealed class Program
     private readonly Updates updates = new();
     private readonly WindowOperations windows = new();
     private readonly Desktop desktop;
-    private readonly PresentationSession presentation = new();
+    private PresentationSession presentation = new();
     private readonly PanePicker picker = new();
     private bool gripVisible;
     private delegate void StackAction(nint id, int x, int y, int phase);
@@ -72,6 +73,16 @@ internal sealed class Program
     {
         presentation.Choose(desktop.Docks.Group(id),id);
         SyncSharing(true);
+    }
+
+    private int EndSharing(PresentationEnd reason)
+    {
+        picker.Cancel();
+        presentation.Stop(reason);
+        current = default;
+        if (!presentation.Retired) return 0;
+        presentation = new();
+        return 1;
     }
 
     private void SyncSharing(bool force = false)
@@ -135,12 +146,14 @@ internal sealed class Program
         var app = new Program(diagnostics);
         ChoosePane choose = app.Choose;
         Pick pick = app.PickAt;
-        configureSharing(choose,pick);
+        EndPresentation end = app.EndSharing;
+        configureSharing(choose,pick,end);
         StackAction stack = app.Stack;
         configureStack(stack);
         runDock(app.Poll, app.OnTab, app.OnMouseUp, diagnostics ? 1 : 0);
         GC.KeepAlive(stack);
         GC.KeepAlive(choose);
+        GC.KeepAlive(end);
         GC.KeepAlive(pick);
         return 0;
     }

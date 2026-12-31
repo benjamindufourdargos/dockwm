@@ -4,12 +4,27 @@ namespace DockWM.Core;
 
 public readonly record struct PaneSource(nint Window, Rectangle Area);
 
+// Values are also passed by the AppKit bridge (Bridge.h).
+public enum PresentationEnd { Stop = 0, CancelSelection = 1, CloseWindow = 2 }
+
 public sealed class PresentationSession
 {
     public Guid? PanelId { get; private set; }
+    public bool Retired { get; private set; }
+    public bool CanPick => !Retired && PanelId == null;
 
-    public void Start(Guid pane) => PanelId = pane;
-    public void Stop() => PanelId = null;
+    public void Start(Guid pane)
+    {
+        if (!Retired) PanelId = pane;
+    }
+
+    // One session per native output. A late focus event or capture callback
+    // must never reactivate a target that a meeting may still be sharing.
+    public void Stop(PresentationEnd reason = PresentationEnd.Stop)
+    {
+        PanelId = null;
+        if (reason is PresentationEnd.CancelSelection or PresentationEnd.CloseWindow) Retired = true;
+    }
 
     // Check the new display list before the OS can move the source to another screen.
     public bool StopIfDisplayMissing(MonitorDocks docks, IEnumerable<Display> screens)
@@ -20,8 +35,10 @@ public sealed class PresentationSession
         return true;
     }
 
-    public void Choose(PanelNode? root, nint window) =>
-        PanelId = window == 0 ? null : root?.Find(window)?.Id;
+    public void Choose(PanelNode? root, nint window)
+    {
+        if (!Retired) PanelId = window == 0 ? null : root?.Find(window)?.Id;
+    }
 
     public void Merging(Guid from, Guid into)
     {

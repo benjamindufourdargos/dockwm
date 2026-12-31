@@ -1,3 +1,4 @@
+#include <string.h>
 #include "../../src/DockWM.Mac/DockMac.m"
 
 static NSArray<NSWindow *> *testSources;
@@ -87,11 +88,57 @@ static void testStep(int step) {
     });
 }
 
-int main(void) {
+static int lastReason = -1;
+static NSInteger onPick(int phase, int x, int y, Box *box) {
+    if (phase != PickCancel) testFailure("Unexpected pane selection after close");
+    return 0;
+}
+
+static int onEnd(int reason) {
+    lastReason = reason;
+    return reason != StopPresenting;
+}
+
+// No screen recording or Accessibility access. Stop before the deferred
+// ScreenCaptureKit lookup and exercise AppKit's actual close delegate.
+static void checkLifecycle(void) {
+    configureSharing(NULL,onPick,onEnd);
+    OutputWindow *first = sharing.output;
+    present(1,(Box){100,100,480,260});
+    [sharing stop:nil];
+    if (lastReason != StopPresenting || sharing.output != first || sharing.source)
+        testFailure("Menu stop replaced the output");
+    present(1,(Box){100,100,480,260});
+    if (presentationEscape(nil) || !sharing.source) testFailure("Unfocused Escape stopped capture");
+    if (!presentationEscape(first)) testFailure("Focused Escape was ignored");
+    requestPicking(first);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        OutputWindow *second = sharing.output;
+        if (lastReason != CloseOutput || second == first || first.visible || !second.visible ||
+            second.keyWindow || sharing.source || sharing.stream || shields)
+            testFailure("Close did not replace the target in standby");
+        shields = [NSMutableArray new];
+        if (!presentationEscape(second)) testFailure("Escape did not cancel selection");
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (lastReason != CancelSelection || second.visible || sharing.output == second ||
+                !sharing.output.visible || sharing.output.keyWindow || shields)
+                testFailure("Cancelled selection did not release its target");
+            exit(0);
+        });
+    });
+}
+
+int main(int argc, const char *argv[]) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
         sharing = [SamplePresenter new];
+        if (argc == 2 && !strcmp(argv[1],"--lifecycle")) {
+            standby(NO);
+            dispatch_async(dispatch_get_main_queue(), ^{ checkLifecycle(); });
+            [NSApp run];
+            return 1;
+        }
         NSRect r = cocoa((Box){100,100,480,260});
         testSources = @[sampleWindow(@"Red",NSColor.redColor,r),sampleWindow(@"Blue",NSColor.blueColor,r)];
         cover = sampleWindow(@"Cover",NSColor.greenColor,NSInsetRect(r,-60,-60));

@@ -38,7 +38,7 @@ internal partial class Program
     internal void PreparePresentation(Func<bool> overTaskbar,Func<System.Drawing.Point>? cursor=null,Func<bool>? leftHeld=null)
     {
         presenter=new Presentation(overTaskbar,docks,HighlightSelection,cursor ?? (()=>System.Windows.Forms.Cursor.Position),leftHeld ?? (()=>Down(1)));
-        presenter.SelectionCancelled+=()=>PreparePresentation(overTaskbar,cursor,leftHeld);
+        presenter.StandbyRequested+=()=>PreparePresentation(overTaskbar,cursor,leftHeld);
         presenter.ShowStandby();
     }
 }
@@ -71,8 +71,8 @@ internal sealed class Presentation : Window
     WindowFeed? feed;
     WriteableBitmap? pixels;
     byte[] buffer=[];
-    bool reading,closed,retiring;
-    internal event Action? SelectionCancelled;
+    bool reading,closed;
+    internal event Action? StandbyRequested;
     public Guid PanelId => session.PanelId ?? Guid.Empty;
     public bool Idle=>PanelId==Guid.Empty;
     internal bool NoDock=>notice.Visibility==Visibility.Visible;
@@ -138,11 +138,27 @@ internal sealed class Presentation : Window
             if(Behind || Down(1) || !GetCursorPos(out var cursor))return;
             UpdateCaption(GetAncestor(WindowFromPoint(cursor),2)==Handle,Environment.TickCount64);
         };
-        Closing+=(_,e)=>{if(!retiring){e.Cancel=true;Stop();}};
-        Closed+=(_,_)=>{closed=true;picker.Stop();hover.Stop();timer.Stop();Clear("");};
+        // Explorer can deliver a foreground notification after a taskbar close.
+        // Retire that HWND so the notification cannot start another pane choice.
+        Closing+=(_,_)=>session.Stop(PresentationEnd.CloseWindow);
+        Closed+=(_,_)=>{
+            closed=true;
+            picker.Stop();
+            hover.Stop();
+            timer.Stop();
+            Clear("");
+            Dispatcher.InvokeAsync(()=>{
+                if(session.Retired && Application.Current!=null && !Dispatcher.HasShutdownStarted)
+                    StandbyRequested?.Invoke();
+            });
+        };
         PreviewKeyDown+=(_,e)=>{
-            if(NoDock && e.Key==System.Windows.Input.Key.Escape){Stop();e.Handled=true;return;}
-            if(picker.Active && e.Key==System.Windows.Input.Key.Escape){picker.Cancel();e.Handled=true;}
+            if(e.Key!=System.Windows.Input.Key.Escape || !IsActive)return;
+            if(picker.Active)picker.Cancel();
+            else if(NoDock)Stop();
+            else if(!Idle)Close();
+            else return;
+            e.Handled=true;
         };
     }
 
@@ -156,7 +172,7 @@ internal sealed class Presentation : Window
 
     internal void RequestChoices()
     {
-        if(!closed && !retiring && Idle)picker.Start(Handle);
+        if(!closed && session.CanPick)picker.Start(Handle);
     }
 
     bool PrepareChoice()
@@ -180,7 +196,7 @@ internal sealed class Presentation : Window
 
     void CompleteChoice(Guid? pane)
     {
-        if(closed || retiring || !Idle)return;
+        if(closed || !session.CanPick)return;
         if(pane is {} id)
         {
             Follow(id);
@@ -188,13 +204,12 @@ internal sealed class Presentation : Window
         }
         // A meeting can still be capturing the standby HWND. Destroy it before
         // advertising another target, outside the activation or mouse callback.
-        retiring=true;
+        session.Stop(PresentationEnd.CancelSelection);
         Taskbar.SetVisible(Handle,false);
         Dispatcher.InvokeAsync(()=>
         {
             if(closed || Dispatcher.HasShutdownStarted)return;
             Close();
-            SelectionCancelled?.Invoke();
         });
     }
 
@@ -351,6 +366,7 @@ internal sealed class Presentation : Window
 
     public void Follow(Guid id)
     {
+        if(closed || session.Retired)return;
         picker.Stop();
         HideNotice();
         bool starting=Idle;

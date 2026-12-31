@@ -24,7 +24,7 @@ static void endPicking(BOOL cancel) {
     for (NSPanel *shield in shields) [shield orderOut:nil];
     shields = nil;
     [highlight orderOut:nil];
-    if (cancel) standby(NO);
+    if (cancel) finishPresentation(CancelSelection);
 }
 
 @interface SelectionPanel : NSPanel
@@ -46,13 +46,13 @@ static void endPicking(BOOL cancel) {
     NSInteger key = pick(PickRelease,[event.window convertPointToScreen:event.locationInWindow]);
     endPicking(NO);
     if (key) choosePane(key);
-    else standby(NO);
+    else finishPresentation(CancelSelection);
 }
 - (void)rightMouseDown:(NSEvent *)event { endPicking(YES); }
 @end
 
 static void beginPicking(void) {
-    if (!pickAt || shields || sharing.source || !sharing.output.keyWindow) return;
+    if (!pickAt || shields || sharing.replacing || sharing.source || !sharing.output.keyWindow) return;
     if (!AXIsProcessTrusted()) {
         sharing.message.stringValue = @"Allow Accessibility access for DockWM";
         return;

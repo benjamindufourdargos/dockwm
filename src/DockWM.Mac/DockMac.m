@@ -330,7 +330,7 @@ void runDock(Tick tick, TabAction action, MouseUp mouseUp, int diagnostics) {
         [NSTimer scheduledTimerWithTimeInterval:1.0/60 repeats:YES block:^(NSTimer *timer) {
             if (!AXIsProcessTrusted()) {
                 endPicking(YES);
-                if (sharing.source) choosePane(0);
+                if (sharing.source) finishPresentation(StopPresenting);
                 item.button.title = @"DockWM ⚠";
                 return;
             }

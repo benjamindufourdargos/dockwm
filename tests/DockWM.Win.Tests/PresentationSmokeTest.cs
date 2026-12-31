@@ -354,6 +354,41 @@ internal sealed partial class DesktopScenario
         if(!await ReceiveStandby(receiver) || StopPresentationItem()!=null ||
             output.Taskbar.ButtonVisible!=false)return 117;
         Console.WriteLine("Taskbar button added during presentation and removed on stop with the same window OK");
+        output.Follow(layout.Id);
+        if(!await WaitFor(a,2))return 130;
+        taskbar=true;
+        var oldOutput=output;
+        SendMessageW(handle,0x112,0xf060,0); // WM_SYSCOMMAND / SC_CLOSE
+        oldOutput.RequestChoices(); // late foreground notification for the closing window
+        if(!await Replaced())return 131;
+        await Task.Delay(150);
+        if(highlightedPane!=null || overlay.IsVisible || GetCapture()==handle ||
+           output.IsActive || output.Taskbar.ButtonVisible!=false || oldOutput.CapturesCursor)return 132;
+        using var freshReceiver=new WindowFeed(handle);
+        if(!await ReceiveStandby(freshReceiver))return 133;
+        Console.WriteLine("Taskbar close ignores late activation and creates an inactive standby window OK");
+        bool PressEscape()
+        {
+            var key=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                HwndSource.FromHwnd(handle)!,Environment.TickCount,System.Windows.Input.Key.Escape)
+                {RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+            output.RaiseEvent(key);
+            return key.Handled;
+        }
+        taskbar=false;
+        output.Follow(layout.Id);
+        if(!await WaitFor(a,2))return 151;
+        one.Activate();
+        await Task.Delay(150);
+        if(output.IsActive || PressEscape() || output.Idle)return 152;
+        output.Activate();
+        await Task.Delay(150);
+        var previous=output;
+        if(!output.IsActive || !PressEscape() || !await Replaced())return 153;
+        await Task.Delay(150);
+        if(previous.CapturesCursor || previous.Displayed!=0 || output.IsActive ||
+           highlightedPane!=null || overlay.IsVisible || output.Taskbar.ButtonVisible!=false)return 154;
+        Console.WriteLine("Escape closes only the focused presentation and leaves selection inactive OK");
         return 0;
     }
 }

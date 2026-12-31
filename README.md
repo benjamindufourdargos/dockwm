@@ -152,6 +152,8 @@ During a presentation, click **DockWM – Presentation** on the Windows taskbar 
 
 Stopping the share in your meeting app ends transmission, but DockWM keeps capturing locally. Choose **Stop presenting** in the DockWM tray menu or click **×** on the preview to release the capture, remove the taskbar button and return the window to standby.
 
+Press **Esc** while the presentation window has focus to close it. DockWM stops local capture and creates a new standby window in the background, just like closing from the taskbar or pressing **Alt+F4**. When the shared app has focus, **Esc** stays with that app.
+
 Stopping DockWM's capture does not end the meeting share. If you leave the share running, viewers will see the next pane you select.
 
 DockWM uses Windows Graphics Capture to mirror the active window locally. It does not record or transmit the frames. Other floating windows, separate dialogs and audio are outside the DockWM capture. Protected content may appear black.

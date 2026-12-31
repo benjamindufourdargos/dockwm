@@ -9,6 +9,37 @@ public class PresentationSessionTests
     readonly PresentationSession presentation = new();
     readonly Pane stack = new(Area,[1,2],1);
 
+    [Theory]
+    [InlineData(PresentationEnd.CancelSelection)]
+    [InlineData(PresentationEnd.CloseWindow)]
+    public void RetiredOutputCannotBeReactivatedByLateCallbacks(PresentationEnd reason)
+    {
+        if (reason == PresentationEnd.CloseWindow) presentation.Start(stack.Id);
+        presentation.Stop(reason);
+        Assert.True(presentation.Retired);
+        Assert.False(presentation.CanPick);
+        presentation.Stop();
+        presentation.Choose(stack,1);
+        presentation.Start(stack.Id);
+        Assert.Null(presentation.PanelId);
+        Assert.Equal(default,presentation.Follow(stack));
+        Assert.False(presentation.CanPick);
+        Assert.True(new PresentationSession().CanPick);
+    }
+
+    [Fact]
+    public void MenuStopReusesTheSameOutputWithoutResumingCapture()
+    {
+        presentation.Start(stack.Id);
+        Assert.False(presentation.CanPick);
+        presentation.Stop();
+        Assert.True(presentation.CanPick);
+        Assert.False(presentation.Retired);
+        Assert.Equal(default,presentation.Follow(stack));
+        presentation.Choose(stack,1);
+        Assert.Equal(1,presentation.Follow(stack).Window);
+    }
+
     [Fact]
     public void LookingUpPreviewSizeDoesNotEndSelectionButLosingThePaneDoes()
     {

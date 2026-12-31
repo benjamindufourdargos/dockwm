@@ -54,10 +54,15 @@ public class NativeTests
         windows.Raise(-1);
     }
 
+    [Fact]
+    public Task PresentationLifecycle() => RunSample("--lifecycle");
+
     [Fact, Trait("Category", "Integration")]
-    public async Task Sharing()
+    public Task Sharing() => RunSample("");
+
+    static async Task RunSample(string arguments)
     {
-        using var child = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "ShareTest"))
+        using var child = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "ShareTest"),arguments)
         {
             UseShellExecute = false, RedirectStandardError = true
         });

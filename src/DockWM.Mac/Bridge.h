@@ -9,3 +9,6 @@ typedef void (*MouseUp)(int,int,int);
 
 enum { PickBegin, PickHover, PickPress, PickRelease, PickCancel };
 typedef NSInteger (*PickCallback)(int,int,int,Box *);
+
+enum { StopPresenting = 0, CancelSelection = 1, CloseOutput = 2 };
+typedef int (*EndPresentation)(int reason);
