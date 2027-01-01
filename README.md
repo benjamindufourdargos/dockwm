@@ -206,6 +206,8 @@ For Windows integration tests, quit DockWM and leave the desktop unlocked. Each 
 dotnet test tests/DockWM.Win.Tests --filter Category=Integration
 ```
 
+Run `dotnet test tests/DockWM.Win.Tests --filter FullyQualifiedName~WindowsDesktopTests.Minimize` to check that neighbors expand on minimize and restored windows float or rejoin a matching pane.
+
 Use `--filter FullyQualifiedName~WindowsDesktopTests.Docking` or `--filter FullyQualifiedName~WindowsDesktopTests.Sharing` to run a single scenario. Docking covers layout detection, resizing, tabs and simulated display reconnection. Sharing verifies tab switching, full occlusion, resolution changes and source display loss through a second local capture. It does not start a Teams meeting.
 
 When reporting an issue, include your Windows version, display scaling, affected app and steps to reproduce it. For a failed drop, mention whether the blue preview appeared.
