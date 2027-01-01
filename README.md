@@ -98,6 +98,7 @@ DockWM uses standard WPF tabs with the Windows system theme. WPF sizes each tab 
 | Move a whole stack | Hold Shift to reveal the six-dot grip on the left of the tab strip. Drag the grip to a pane or another display. Release the mouse button first. |
 | Merge stacks | Drop the grip in the center of another pane. The incoming tabs follow the existing tabs in their original order. The incoming selection stays active. |
 | Detach a window | Drag its native title bar without Shift. |
+| Minimize a window on Windows | The window leaves its stack or frees its pane for neighboring panes. Restoring it uses the same automatic detection as opening a window. If no pane matches, it stays floating. |
 
 After a single-window drop, DockWM checks the actual window positions after about 40 ms. If an app overrides its placement, DockWM retries once after about 120 ms and tries to restore the previous positions after 350 ms if the drop still fails.
 

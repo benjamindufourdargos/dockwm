@@ -64,6 +64,7 @@ internal partial class Program
         if(hook==0){Console.Error.WriteLine("Failed to register the Win32 event hook.");return 2;}
         EventProc lifecycle=OnWindowLifecycle;
         var lifecycleHook=SetWinEventHook(0x8001,0x8003,0,lifecycle,0,0,0);
+        var minimizeHook=SetWinEventHook(MinimizeStart,MinimizeEnd,0,lifecycle,0,0,0);
         EventProc focus=OnFocus;
         var focusHook=SetWinEventHook(3,3,0,focus,0,0,0);
         Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;app.Dispatcher.InvokeAsync(()=>app.Shutdown());};
@@ -106,7 +107,7 @@ internal partial class Program
             };
             return app.Run();
         }
-        finally { UnhookWinEvent(focusHook); GC.KeepAlive(focus); UnhookWinEvent(lifecycleHook); GC.KeepAlive(lifecycle); UnhookWinEvent(hook); GC.KeepAlive(callback); }
+        finally { UnhookWinEvent(focusHook); GC.KeepAlive(focus); UnhookWinEvent(minimizeHook); UnhookWinEvent(lifecycleHook); GC.KeepAlive(lifecycle); UnhookWinEvent(hook); GC.KeepAlive(callback); }
     }
 
     protected virtual void InitializeWorkspace(bool demoMode)

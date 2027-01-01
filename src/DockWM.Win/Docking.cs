@@ -13,22 +13,30 @@ internal partial class Program
     internal readonly TabNames tabNames=new();
 
     internal PanelNode? Group(nint h)=>docks.Group(h);
+    const uint MinimizeStart=0x16, MinimizeEnd=0x17;
     internal void OnWindowLifecycle(nint hook,uint type,nint h,int obj,int child,uint tid,uint time)
     {
         if(h==0 || obj!=0 || child!=0)return;
+        if(type==MinimizeStart)
+        {
+            if(h==moving)Stop();
+            Detach(h);
+            return;
+        }
         if(type==0x8003) // EVENT_OBJECT_HIDE, including close to tray
         {
             desktop.WindowHidden(h,Environment.TickCount64);
             if(desktop.CheckingWindows)windowDelay.Start();
             return;
         }
-        if(type==0x8002)
+        if(type is 0x8002 or MinimizeEnd)
         {
-            if(demo==null && detectAtStartup && h!=moving && GetAncestor(h,2)==h &&
+            bool detect=demo==null ? detectAtStartup : type==MinimizeEnd && demo.Contains(h);
+            if(detect && h!=moving && GetAncestor(h,2)==h &&
                (Style(h,-16)&0x40000)!=0 && !docks.Contains(h))
             {
                 GetWindowThreadProcessId(h,out var pid);
-                if(pid!=Environment.ProcessId)desktop.WindowOpened(h,Environment.TickCount64);
+                if(demo!=null || pid!=Environment.ProcessId)desktop.WindowOpened(h,Environment.TickCount64);
             }
             if(desktop.CheckingWindows)windowDelay.Start();
             return;

@@ -12,7 +12,7 @@ internal sealed partial class DesktopScenario(string scenario) : Program
     [STAThread]
     static int Main(string[] args)
     {
-        if (args is not ["docking" or "sharing"]) return 1;
+        if (args is not ["docking" or "sharing" or "minimize"]) return 1;
         SetProcessDpiAwarenessContext(-4);
         using var mutex = new Mutex(true, @"Local\DockWM.Smoke", out bool first);
         return first ? new DesktopScenario(args[0]).Run(true) : 2;
@@ -28,7 +28,12 @@ internal sealed partial class DesktopScenario(string scenario) : Program
             try
             {
                 var (a,b,c,d) = samples;
-                app.Shutdown(scenario == "sharing" ? await TestPresentation(a,b) : Smoke(a,b,c,d));
+                if (scenario == "minimize")
+                {
+                    await CheckMinimize(a,b);
+                    app.Shutdown(0);
+                }
+                else app.Shutdown(scenario == "sharing" ? await TestPresentation(a,b) : Smoke(a,b,c,d));
             }
             catch (Exception ex) { Console.Error.WriteLine(ex); app.Shutdown(90); }
         }, DispatcherPriority.ApplicationIdle);
@@ -39,6 +44,7 @@ internal sealed partial class DesktopScenario(string scenario) : Program
 public class WindowsDesktopTests
 {
     [Fact] public Task Docking() => Run("docking");
+    [Fact] public Task Minimize() => Run("minimize");
     [Fact] public Task Sharing() => Run("sharing");
 
     static async Task Run(string scenario)

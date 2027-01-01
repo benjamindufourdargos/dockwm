@@ -6,6 +6,40 @@ namespace DockWM.Win;
 
 internal sealed partial class DesktopScenario
 {
+    async Task CheckMinimize(nint a,nint b)
+    {
+        var area=WorkArea(Frame(b).Location);
+        var left=new Point(area.Left+5,area.Top+area.Height/2);
+        var half=DockPreview.Compute(area,left,true)!.Value.Bounds;
+        var right=Rectangle.FromLTRB(half.Right,area.Top,area.Right,area.Bottom);
+        async Task Until(Func<bool> done,string step)
+        {
+            for(int i=0;i<100;i++)
+            {
+                await Task.Delay(50);
+                CheckWindowChanges();
+                if(done())return;
+            }
+            throw new InvalidOperationException(step);
+        }
+        if(!Dock(a,left,half) || !Dock(b,new Point(right.Left+right.Width/2,left.Y),right))
+            throw new InvalidOperationException("Set up split");
+        ShowWindow(a,6);
+        await Until(()=>IsIconic(a) && !docks.Contains(a) && Frame(b)==area,"Expand neighbor");
+        ShowWindow(a,9);
+        await Until(()=>!IsIconic(a) && desktop.CheckingWindows,"Observe restore");
+        await Until(()=>!desktop.CheckingWindows,"Finish detection");
+        if(docks.Contains(a) || Frame(b)!=area || !WindowFit.Close(Frame(a),half))
+            throw new InvalidOperationException("Restored half should float");
+        if(!Dock(a,new Point(area.Left+area.Width/2,left.Y),area))
+            throw new InvalidOperationException("Set up stack");
+        ShowWindow(a,6);
+        await Until(()=>IsIconic(a) && !docks.Contains(a) && Group(b)?.Find(b)?.Active==b,"Select remaining tab");
+        ShowWindow(a,9);
+        await Until(()=>!IsIconic(a) && Group(b)?.Find(b)?.Tabs.Contains(a)==true,"Rejoin matching pane");
+        Console.WriteLine("Native minimize, floating restore and automatic tab restore OK");
+    }
+
     bool Dock(nint id,Point cursor,Rectangle expected)
     {
         var frame=Frame(id);

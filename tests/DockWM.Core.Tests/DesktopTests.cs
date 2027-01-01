@@ -344,7 +344,7 @@ public class DesktopTests : IWindowSystem
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void MinimizedOrAlreadyVisibleWindowsKeepTheirTabs(bool minimize)
+    public void HideAloneWithoutMinimizeStartKeepsTransientTabs(bool minimize)
     {
         Drop(1,-600);
         hidden = 1;
@@ -354,6 +354,28 @@ public class DesktopTests : IWindowSystem
         Assert.False(desktop.CheckWindows(400,_ => true,0,null));
         Assert.True(desktop.Docks.Contains(1));
         Assert.False(desktop.CheckingWindows);
+    }
+
+    [Fact]
+    public void RestoredHalfDoesNotRecreateSplitButRestoredTabMatches()
+    {
+        Drop(1,-1190);
+        Drop(2,-300);
+        minimized = 1;
+        desktop.Forget(1);
+        Assert.Equal(Work,frames[2]);
+        minimized = 0;
+        desktop.WindowOpened(1,0);
+        Assert.False(desktop.CheckWindows(2100,_ => true,1,null));
+        Assert.False(desktop.Docks.Contains(1));
+        Drop(1,-600);
+        minimized = 1;
+        desktop.Forget(1);
+        Assert.Equal(2,desktop.Docks[Left]!.Find(2)!.Active);
+        minimized = 0;
+        desktop.WindowOpened(1,2200);
+        Assert.True(desktop.CheckWindows(2600,_ => true,1,null));
+        Assert.Equal(1,desktop.Docks[Left]!.Find(2)!.Active);
     }
 
     [Fact]
